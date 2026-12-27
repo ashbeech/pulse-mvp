@@ -1,6 +1,6 @@
 # Cloud deployment
 
-**Status:** prepared and checked locally, not yet deployed. It needs a server and a domain name.
+**Status:** deployed on 27 December 2026 to one Google Cloud `e2-standard-2` server (2 CPUs, 8 GB) running Ubuntu 24.04. The browser tests passed against it, and it came back by itself within a minute of a reboot.
 
 ## What changes
 
@@ -13,9 +13,11 @@ One server is enough for a demonstration, but it is a single point of failure. P
 
 ## Steps
 
-You need a Linux server with 4 CPUs, 8 GB of memory, Docker with Compose, and ports 80 and 443 open. The history queries and three replicas make a smaller server slow.
+You need a Linux server with 2 CPUs, 4 GB of memory, Docker with Compose, and ports 80 and 443 open. In normal running the 8 GB server had 1.3 GB in use and less than one CPU busy. It has not been load tested.
 
-1. Point a DNS A record for your domain at the server's IP address.
+One open dashboard with 700 machines receives about 0.44 GB an hour, so check what the host charges for outbound data.
+
+1. Point a DNS A record for your domain at the server's IP address. For a short demo, a name such as `pulse.203-0-113-7.sslip.io` needs no DNS setup. Put your server's IP address in it.
 2. Copy the project to the server, then connect to it.
 3. Run these commands in the project folder. Replace `pulse.example.com` with your domain:
 

@@ -42,4 +42,4 @@ What this demo does not do, and what production would need.
 
 ## Not done
 
-- The [cloud version](05-cloud-deploy.md) is prepared and its configuration is checked, but it has not been deployed.
+- The [cloud version](05-cloud-deploy.md) runs on one server and has not been load tested.
