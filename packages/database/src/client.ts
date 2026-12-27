@@ -1,0 +1,23 @@
+// Concept: bounded connection pooling. Each process gets a fixed number of connections,
+// so adding replicas cannot exhaust Postgres without someone changing this number.
+import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
+import pg from 'pg';
+import * as schema from './schema.ts';
+
+export type Database = NodePgDatabase<typeof schema>;
+export type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
+
+export type DatabaseClient = { db: Database; pool: pg.Pool; close: () => Promise<void> };
+
+export type DatabaseOptions = {
+  url: string;
+  max?: number;
+  /** An idle connection can fail when Postgres restarts. Without a handler that would crash the process. */
+  onError?: (error: Error) => void;
+};
+
+export function createDatabase({ url, max = 10, onError = () => {} }: DatabaseOptions): DatabaseClient {
+  const pool = new pg.Pool({ connectionString: url, max, connectionTimeoutMillis: 5_000, statement_timeout: 30_000 });
+  pool.on('error', onError);
+  return { db: drizzle(pool, { schema }), pool, close: () => pool.end() };
+}

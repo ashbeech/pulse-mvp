@@ -1,0 +1,45 @@
+// Concept: fail fast on bad configuration. Each service validates its environment once, at startup.
+// Operating limits live here so there is one place to read or change them.
+import { z } from 'zod';
+
+export const TUNING = {
+  telemetry: { intervalMs: 3_000 },
+  alerts: {
+    sustainMs: 15_000,
+    cpu: { openAbove: 90, closeBelow: 80 },
+    memory: { openAbove: 92, closeBelow: 85 },
+  },
+  health: { warningLatencyMs: 150 },
+  offline: { afterMs: 15_000, sweepEveryMs: 5_000 },
+  retention: { rawMs: 2 * 60 * 60 * 1_000, sweepEveryMs: 60_000 },
+  /** Per API replica. Three replicas see about 111 samples per second each in normal running. */
+  ingest: { samplesPerSecond: 400 },
+  simulator: { maxRetryDelayMs: 5_000 },
+} as const;
+
+export const DatabaseEnvSchema = z.object({
+  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+  DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(50).default(10),
+});
+
+export const RedisEnvSchema = z.object({ REDIS_URL: z.url({ protocol: /^rediss?$/ }) });
+
+export const SessionEnvSchema = z.object({
+  SESSION_SECRET: z.string().min(32),
+  /** Off for local HTTP. Safari ignores Secure cookies on http://localhost. */
+  COOKIE_SECURE: z.stringbool().default(false),
+});
+
+export const SeedEnvSchema = z.object({
+  DEMO_PASSWORD: z.string().min(8),
+  ACME_AGENT_TOKEN: z.string().min(24),
+  GLOBEX_AGENT_TOKEN: z.string().min(24),
+});
+
+/** Names every bad variable but never prints a value, because some of them are secrets. */
+export function loadConfig<T extends z.ZodType>(schema: T, env: NodeJS.ProcessEnv = process.env): z.output<T> {
+  const result = schema.safeParse(env);
+  if (result.success) return result.data;
+  const problems = result.error.issues.map((issue) => `${issue.path.join('.')} (${issue.code})`);
+  throw new Error(`Invalid configuration: ${problems.join(', ')}`);
+}

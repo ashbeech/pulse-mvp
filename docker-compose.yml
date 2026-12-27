@@ -1,0 +1,52 @@
+name: pulse-mvp
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: pulse
+      POSTGRES_DB: pulse
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run "cp .env.example .env" first}
+    # Host port 5432 is often taken by a local Postgres. Loopback only, so nothing on the network can connect.
+    ports: ["127.0.0.1:55432:5432"]
+    volumes: ["postgres-data:/var/lib/postgresql"]
+    healthcheck:
+      # Checks over TCP, because the temporary server used during first-time setup listens on a socket only.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "pulse", "-d", "pulse"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    mem_limit: 1g
+
+  redis:
+    image: redis:8-alpine
+    # The append-only file keeps streams and consumer groups across a restart.
+    # volatile-lru evicts only keys with an expiry, so cache entries go before streams.
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--maxmemory", "256mb", "--maxmemory-policy", "volatile-lru"]
+    ports: ["127.0.0.1:56379:6379"]
+    volumes: ["redis-data:/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    mem_limit: 400m
+
+  migrate:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/node.Dockerfile
+    image: pulse-mvp-node
+    command: ["node", "packages/database/src/setup.ts"]
+    environment:
+      DATABASE_URL: postgres://pulse:${POSTGRES_PASSWORD}@postgres:5432/pulse
+      DEMO_PASSWORD: ${DEMO_PASSWORD}
+      ACME_AGENT_TOKEN: ${ACME_AGENT_TOKEN}
+      GLOBEX_AGENT_TOKEN: ${GLOBEX_AGENT_TOKEN}
+    depends_on:
+      postgres: { condition: service_healthy }
+    mem_limit: 256m
+
+volumes:
+  postgres-data:
+  redis-data:
