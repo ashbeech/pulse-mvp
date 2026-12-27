@@ -102,9 +102,14 @@ describe('with a fake Docker', () => {
 
     it('runs one scenario at a time', async () => {
       const { cookies, post, runner } = await setup();
+      // Holds the first scenario open, so it cannot finish before the second request on a busy machine.
+      const held = Promise.withResolvers<string[]>();
+      const stop = vi.spyOn(docker, 'stop').mockReturnValueOnce(held.promise);
       const first = await post('/lab-api/scenarios', { body: { scenario: 'stop_redis' }, cookie: cookies.operator });
       const second = await post('/lab-api/scenarios', { body: { scenario: 'stop_worker' }, cookie: cookies.operator });
       expect([first.statusCode, second.statusCode]).toEqual([200, 409]);
+      expect(stop).toHaveBeenCalledOnce();
+      held.resolve([]);
       await expect.poll(() => runner.runs[0]?.status).toBe('done');
       await runner.startService('redis');
       expect(runner.restoreAt).toBeNull();
