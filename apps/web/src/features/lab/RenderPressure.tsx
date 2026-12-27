@@ -10,12 +10,15 @@ const TICK_MS = 10;
 const MAX_RATE = 40_000;
 type Grid = { values: number[] };
 type GridStore = UseBoundStore<StoreApi<Grid>>;
-type Result = { framesPerSecond: number; longestFrameMs: number; storeUpdates: number };
+type Result = { framesPerSecond: number; longestFrameMs: number; applied: number; cellRenders: number };
+/** Counted while rendering, so it shows the work React really did. */
+const renders = { count: 0 };
 
 const createGrid = (): GridStore => create<Grid>()(() => ({ values: new Array<number>(CELLS).fill(0) }));
 
 const Cell = memo(function Cell({ store, index }: { store: GridStore; index: number }) {
   const value = store((state) => state.values[index] ?? 0);
+  renders.count += 1;
   return <span className="pressure-cell" style={{ opacity: 0.15 + value * 0.85 }} />;
 });
 
@@ -27,21 +30,31 @@ function usePressure(store: GridStore, rate: number, batched: boolean): Result |
     if (rate === 0) return;
     let pending = new Map<number, number>();
     let owed = 0;
-    let updates = 0;
+    let applied = 0;
+    let queued = 0;
     let frames = 0;
     let longest = 0;
     let lastFrame = performance.now();
     let lastTick = lastFrame;
     let lastReport = lastFrame;
 
-    const write = (changes: Map<number, number>) => {
-      updates += 1;
+    const write = (changes: Map<number, number>, updates: number) => {
+      applied += updates;
       store.setState(({ values }) => {
         const next = [...values];
         for (const [index, value] of changes) next[index] = value;
         return { values: next };
       });
     };
+    // Without batching, each update is a separate task, the way separate messages from a stream arrive.
+    // React would quietly merge updates made in a single task, which would hide the cost.
+    const channel = new MessageChannel();
+    channel.port1.onmessage = ({ data }: MessageEvent<number>) => {
+      queued -= 1;
+      write(new Map([[data, Math.random()]]), 1);
+    };
+    let batchedUpdates = 0;
+    renders.count = 0;
     const produce = setInterval(() => {
       const now = performance.now();
       // Follows the clock, but never owes more than a tenth of a second, so a slow browser can still respond.
@@ -49,15 +62,21 @@ function usePressure(store: GridStore, rate: number, batched: boolean): Result |
       lastTick = now;
       for (; owed >= 1; owed -= 1) {
         const index = Math.floor(Math.random() * CELLS);
-        if (batched) pending.set(index, Math.random());
-        else write(new Map([[index, Math.random()]]));
+        if (batched) {
+          pending.set(index, Math.random());
+          batchedUpdates += 1;
+        } else if (queued < rate / 10) {
+          queued += 1;
+          channel.port2.postMessage(index);
+        }
       }
     }, TICK_MS);
     const flush = setInterval(() => {
       if (pending.size === 0) return;
       const changes = pending;
       pending = new Map();
-      write(changes);
+      write(changes, batchedUpdates);
+      batchedUpdates = 0;
     }, FLUSH_MS);
 
     let handle = requestAnimationFrame(function frame(now) {
@@ -66,14 +85,15 @@ function usePressure(store: GridStore, rate: number, batched: boolean): Result |
       lastFrame = now;
       if (now - lastReport >= 1_000) {
         const seconds = (now - lastReport) / 1_000;
-        setResult({ framesPerSecond: Math.round(frames / seconds), longestFrameMs: Math.round(longest), storeUpdates: Math.round(updates / seconds) });
-        [frames, longest, updates, lastReport] = [0, 0, 0, now];
+        setResult({ framesPerSecond: Math.round(frames / seconds), longestFrameMs: Math.round(longest), applied: Math.round(applied / seconds), cellRenders: Math.round(renders.count / seconds) });
+        [frames, longest, applied, renders.count, lastReport] = [0, 0, 0, 0, now];
       }
       handle = requestAnimationFrame(frame);
     });
     return () => {
       clearInterval(produce);
       clearInterval(flush);
+      channel.port1.close();
       cancelAnimationFrame(handle);
     };
   }, [store, rate, batched]);
@@ -89,14 +109,15 @@ export function RenderPressure() {
   const facts = [
     ['Frames per second', result?.framesPerSecond.toLocaleString()],
     ['Longest frame', result && `${result.longestFrameMs.toLocaleString()} ms`],
-    ['Store updates per second', result?.storeUpdates.toLocaleString()],
+    ['Updates applied per second', result?.applied.toLocaleString()],
+    ['Cell renders per second', result?.cellRenders.toLocaleString()],
   ] as const;
   return (
     <section className="card" aria-label="Render pressure">
       <h2 className="scenario-group">Render pressure</h2>
       <div className="pressure">
         <div className="pressure-controls">
-          <p className="muted small">Synthetic updates in this browser only. Turn batching off to see each update become its own render.</p>
+          <p className="muted small">Synthetic updates in this browser only. Turn batching off to treat each update as a separate message, with its own render.</p>
           <label>
             <span>Updates per second <strong className="numeric">{rate.toLocaleString()}</strong></span>
             <input type="range" min={0} max={MAX_RATE} step={1_000} value={rate} onChange={(event) => setRate(Number(event.target.value))} />
