@@ -29,7 +29,8 @@ export const TUNING = {
     maxBufferedBytes: 1_000_000,
   },
   /** Per API replica. Three replicas see about 111 samples per second each in normal running. */
-  ingest: { samplesPerSecond: 400 },
+  ingest: { samplesPerSecond: 400, burstSeconds: 2 },
+  admission: { lagWindowMs: 500, maxLagMs: 50, maxPoolWaiting: 20 },
   simulator: { maxRetryDelayMs: 5_000 },
 } as const;
 

@@ -2,18 +2,21 @@
 // the same application against a test database and a private Redis prefix.
 import cookie from '@fastify/cookie';
 import Fastify, { LogController, type FastifyBaseLogger, type FastifyInstance } from 'fastify';
+import type { FeatureFlags } from '@pulse/contracts';
 import type { DatabaseClient } from '@pulse/database';
 import { createSessionCodec, MetricsRegistry, redisKeys, type Logger, type Redis, type RedisKeys } from '@pulse/platform';
+import { JsonCache } from './cache/cache-aside.ts';
 import { registerErrorHandler } from './errors.ts';
 import { createAgentAuth } from './middleware/agent-auth.ts';
+import { createAdmission, EventLoopMonitor } from './middleware/admission.ts';
 import { createSessionGuard } from './middleware/session.ts';
 import { LiveGateway } from './realtime/gateway.ts';
 import { findOrganisationByTokenHash } from './repositories/agent.repo.ts';
 import { registerAlertRoutes } from './routes/alerts.ts';
 import { registerAuthRoutes } from './routes/auth.ts';
 import { registerFleetRoutes } from './routes/fleet.ts';
-import { registerHealthRoutes } from './routes/health.ts';
 import { registerIngestRoutes } from './routes/ingest.ts';
+import { registerInternalRoutes } from './routes/internal.ts';
 import { registerMachineRoutes } from './routes/machines.ts';
 import { registerStreamRoute } from './routes/stream.ts';
 import { createAuthService } from './services/auth.service.ts';
@@ -32,6 +35,8 @@ export type AppOptions = {
   secureCookie: boolean;
   internalToken: string;
   metrics?: MetricsRegistry;
+  /** Lower in tests, to reach the limit quickly. */
+  samplesPerSecond?: number;
 };
 
 export function buildApp(options: AppOptions): FastifyInstance {
@@ -46,26 +51,46 @@ export function buildApp(options: AppOptions): FastifyInstance {
 
   const sessions = createSessionGuard(createSessionCodec(options.sessionSecret), options.secureCookie);
   const gateway = new LiveGateway({ redis, subscriberRedis, keys, logger, metrics });
-  const fleet = createFleetService(db, redis, keys);
-  const history = createHistoryService(db, fleet);
+  // Each replica has its own flags. The Lab changes them on every replica before a comparison run.
+  const flags: FeatureFlags = { cache: true, coalescing: true, admission: true };
+  const cache = new JsonCache({ redis, keys, metrics, flags });
+  const eventLoop = new EventLoopMonitor();
+  const admission = createAdmission({
+    flags, metrics, lagMs: () => eventLoop.lagMs, poolWaiting: () => database.pool.waitingCount,
+    ...(options.samplesPerSecond ? { samplesPerSecond: options.samplesPerSecond } : {}),
+  });
+  const fleet = createFleetService(db, redis, keys, cache);
+  const history = createHistoryService(db, fleet, cache);
+  metrics.gauge('eventLoop.lagMs', () => eventLoop.lagMs);
+  metrics.gauge('db.poolWaiting', () => database.pool.waitingCount);
+  metrics.gauge('process.rssMb', () => Math.round(process.memoryUsage.rss() / 1_048_576));
+  app.addHook('onResponse', async (request, reply) => {
+    if (!request.url.startsWith('/api/') || request.url.startsWith('/api/stream')) return;
+    const kind = request.url.startsWith('/api/ingest') ? 'ingest' : 'read';
+    metrics.increment(`http.${kind}.requests`);
+    if (reply.statusCode >= 500 && reply.statusCode !== 503) metrics.increment(`http.${kind}.errors`);
+    metrics.observe(`http.${kind}`, reply.elapsedTime);
+  });
 
   let shuttingDown = false;
   app.addHook('preClose', async () => {
     shuttingDown = true;
     // Open streams would keep the server alive. Closing them sends each browser to another replica.
     gateway.close();
+    eventLoop.stop();
   });
 
   registerErrorHandler(app);
-  registerHealthRoutes(app, { db, metrics, internalToken: options.internalToken, isShuttingDown: () => shuttingDown });
+  registerInternalRoutes(app, { db, metrics, flags, internalToken: options.internalToken, isShuttingDown: () => shuttingDown });
   registerIngestRoutes(app, {
     authenticateAgent: createAgentAuth((hash) => findOrganisationByTokenHash(db, hash)),
     ingest: createIngestService(db, metrics),
+    admission,
   });
   registerAuthRoutes(app, sessions, createAuthService(db));
-  registerFleetRoutes(app, sessions, fleet, history);
-  registerMachineRoutes(app, sessions, fleet, history);
-  registerAlertRoutes(app, sessions, db);
+  registerFleetRoutes(app, { sessions, admission, fleet, history });
+  registerMachineRoutes(app, { sessions, admission, fleet, history });
+  registerAlertRoutes(app, sessions, admission, db);
   registerStreamRoute(app, sessions, gateway);
   return app;
 }

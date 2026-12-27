@@ -1,7 +1,7 @@
 // Concept: the real-time gateway. Each organisation is a room. Events are collected for 250 ms, reduced to the
 // latest reading per machine, serialised once and written to every browser in the room.
 import type { StreamMessage } from '@pulse/contracts';
-import { TUNING, type Logger, type MetricsRegistry, type Redis, type RedisKeys } from '@pulse/platform';
+import { TUNING, whenReady, type Logger, type MetricsRegistry, type Redis, type RedisKeys } from '@pulse/platform';
 import { coalesce, compareIds, readReplay, type LiveEntry } from './replay.ts';
 import { Subscriber } from './subscriber.ts';
 
@@ -179,6 +179,8 @@ export class LiveGateway {
 
   async #comeBack(): Promise<void> {
     const { redis, keys, logger } = this.#options;
+    // Both connections return at about the same time, in either order. Catching up needs this one.
+    await whenReady(redis);
     for (const room of this.#rooms.values()) {
       if (!room.lastId) continue;
       room.held = [];

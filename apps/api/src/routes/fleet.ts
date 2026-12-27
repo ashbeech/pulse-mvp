@@ -3,6 +3,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { HistoryRangeSchema } from '@pulse/contracts';
+import type { Admission } from '../middleware/admission.ts';
 import type { SessionGuard } from '../middleware/session.ts';
 import type { FleetService } from '../services/fleet.service.ts';
 import type { HistoryService } from '../services/history.service.ts';
@@ -10,11 +11,19 @@ import { parseRequest } from '../validate.ts';
 
 export const RangeQuerySchema = z.strictObject({ range: HistoryRangeSchema.default('15m') });
 
-export function registerFleetRoutes(app: FastifyInstance, sessions: SessionGuard, fleet: FleetService, history: HistoryService): void {
-  app.get('/api/fleet/snapshot', async (request) => fleet.snapshot((await sessions.require(request)).organisationId));
+export type ReadRouteOptions = { sessions: SessionGuard; admission: Admission; fleet: FleetService; history: HistoryService };
 
-  app.get('/api/fleet/history', async (request) => {
+export function registerFleetRoutes(app: FastifyInstance, { sessions, admission, fleet, history }: ReadRouteOptions): void {
+  // Never shed: this is the page's first load and its fallback.
+  app.get('/api/fleet/snapshot', async (request, reply) => {
     const { organisationId } = await sessions.require(request);
-    return history.forFleet(organisationId, parseRequest(RangeQuerySchema, request.query).range);
+    return reply.type('application/json').send(await fleet.snapshotJson(organisationId));
+  });
+
+  app.get('/api/fleet/history', async (request, reply) => {
+    const { organisationId } = await sessions.require(request);
+    const { range } = parseRequest(RangeQuerySchema, request.query);
+    admission.nonEssential();
+    return reply.type('application/json').send(await history.fleetJson(organisationId, range));
   });
 }

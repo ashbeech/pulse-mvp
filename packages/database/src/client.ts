@@ -14,10 +14,12 @@ export type DatabaseOptions = {
   max?: number;
   /** An idle connection can fail when Postgres restarts. Without a handler that would crash the process. */
   onError?: (error: Error) => void;
+  /** Called once per statement, for the query counter. */
+  onQuery?: () => void;
 };
 
-export function createDatabase({ url, max = 10, onError = () => {} }: DatabaseOptions): DatabaseClient {
+export function createDatabase({ url, max = 10, onError = () => {}, onQuery = () => {} }: DatabaseOptions): DatabaseClient {
   const pool = new pg.Pool({ connectionString: url, max, connectionTimeoutMillis: 5_000, statement_timeout: 30_000 });
   pool.on('error', onError);
-  return { db: drizzle(pool, { schema }), pool, close: () => pool.end() };
+  return { db: drizzle(pool, { schema, logger: { logQuery: onQuery } }), pool, close: () => pool.end() };
 }

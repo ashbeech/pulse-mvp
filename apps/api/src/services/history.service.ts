@@ -1,7 +1,9 @@
 // Concept: downsampling on read. A chart is a few hundred pixels wide, so each range has a bucket size
-// that returns 60 to 120 points however many samples lie behind them.
+// that returns 60 to 120 points however many samples lie behind them. Results are cached for a few seconds.
 import type { FleetHistory, HistoryRange, MachineHistory } from '@pulse/contracts';
 import type { Database } from '@pulse/database';
+import type { JsonCache } from '../cache/cache-aside.ts';
+import { cacheEntries } from '../cache/keys.ts';
 import { readHistory } from '../repositories/fleet.repo.ts';
 import type { FleetService } from './fleet.service.ts';
 
@@ -11,8 +13,13 @@ const RANGES: Record<HistoryRange, { rangeSeconds: number; bucketSeconds: number
   '2h': { rangeSeconds: 7_200, bucketSeconds: 60 },
 };
 
-export function createHistoryService(db: Database, fleet: FleetService) {
-  return {
+export function createHistoryService(db: Database, fleet: FleetService, cache: JsonCache) {
+  const service = {
+    machineJson: (organisationId: string, machineId: string, range: HistoryRange) =>
+      cache.json(cacheEntries.machineHistory(organisationId, machineId, range), () => service.forMachine(organisationId, machineId, range)),
+    fleetJson: (organisationId: string, range: HistoryRange) =>
+      cache.json(cacheEntries.fleetHistory(organisationId, range), () => service.forFleet(organisationId, range)),
+
     async forMachine(organisationId: string, machineId: string, range: HistoryRange): Promise<MachineHistory> {
       await fleet.machine(organisationId, machineId);
       const points = await readHistory(db, { organisationId, machineId, ...RANGES[range] });
@@ -23,5 +30,6 @@ export function createHistoryService(db: Database, fleet: FleetService) {
       return { range, bucketSeconds: RANGES[range].bucketSeconds, points };
     },
   };
+  return service;
 }
 export type HistoryService = ReturnType<typeof createHistoryService>;

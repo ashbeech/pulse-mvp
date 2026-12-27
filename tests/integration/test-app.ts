@@ -9,14 +9,15 @@ import { silentLogger, testRedis } from './helpers.ts';
 
 export const INTERNAL_TOKEN = 'integration-internal-token';
 
-export async function startTestApp(name: string) {
-  const database: DatabaseClient = await openTestDatabase(name);
+export async function startTestApp(name: string, options: { samplesPerSecond?: number } = {}) {
+  const metrics = new MetricsRegistry();
+  const database: DatabaseClient = await openTestDatabase(name, () => metrics.increment('db.queries'));
   const env = await testRedis();
   const subscriberRedis = await env.connect();
-  const metrics = new MetricsRegistry();
   const app = buildApp({
     database, redis: env.redis, subscriberRedis, keys: env.keys, logger: silentLogger, metrics,
     sessionSecret: 'integration-test-session-secret-value', secureCookie: false, internalToken: INTERNAL_TOKEN,
+    samplesPerSecond: options.samplesPerSecond ?? 100_000,
   });
   const url = await app.listen({ host: '127.0.0.1', port: 0 });
 

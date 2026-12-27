@@ -3,13 +3,19 @@
 import type { FleetSnapshot, MachineState } from '@pulse/contracts';
 import type { Database } from '@pulse/database';
 import type { Redis, RedisKeys } from '@pulse/platform';
+import type { JsonCache } from '../cache/cache-aside.ts';
+import { cacheEntries } from '../cache/keys.ts';
 import { AppError } from '../errors.ts';
 import { listOpenAlerts } from '../repositories/alert.repo.ts';
 import { listMachineStates } from '../repositories/fleet.repo.ts';
 import { latestCursor } from '../realtime/replay.ts';
 
-export function createFleetService(db: Database, redis: Redis, keys: RedisKeys) {
-  return {
+export function createFleetService(db: Database, redis: Redis, keys: RedisKeys, cache: JsonCache) {
+  const service = {
+    /** The cursor and the rows are cached as one value, so they always belong together. */
+    snapshotJson: (organisationId: string): Promise<string> =>
+      cache.json(cacheEntries.snapshot(organisationId), () => service.snapshot(organisationId), (snapshot) => snapshot.cursor !== null),
+
     async snapshot(organisationId: string): Promise<FleetSnapshot> {
       // Null while Redis is down. The browser then polls instead of streaming.
       const cursor = await latestCursor(redis, keys.organisationStream(organisationId)).catch(() => null);
@@ -26,5 +32,6 @@ export function createFleetService(db: Database, redis: Redis, keys: RedisKeys) 
       return state;
     },
   };
+  return service;
 }
 export type FleetService = ReturnType<typeof createFleetService>;

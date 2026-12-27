@@ -28,7 +28,11 @@ const offline = (machineId: string): PulseEvent => {
   return { ...rest, type: 'machine.offline', payload: { lastSeenAt: rest.occurredAt } };
 };
 const ids = (events: PulseEvent[]) => events.map((event) => event.eventId);
-const cursorNow = async () => FleetSnapshotSchema.parse(await (await app.get('/api/fleet/snapshot', acmeCookie)).json()).cursor!;
+/** Skips the one-second snapshot cache. A cached cursor is still correct, but it would replay earlier tests' events too. */
+const cursorNow = async () => {
+  await app.redis.del(app.keys.cache(acme.id, 'snapshot'));
+  return FleetSnapshotSchema.parse(await (await app.get('/api/fleet/snapshot', acmeCookie)).json()).cursor!;
+};
 
 describe('live stream', () => {
   it('delivers events to their own organisation only', async () => {

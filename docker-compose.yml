@@ -66,6 +66,8 @@ services:
 
   api:
     <<: *node
+    deploy:
+      replicas: 3
     command: ["node", "apps/api/src/main.ts"]
     environment:
       <<: *environment
