@@ -4,6 +4,8 @@ PULSE is a real-time endpoint monitoring demo. 1,000 simulated machines send tel
 
 Read [docs/01-architecture.md](docs/01-architecture.md) before changing how data flows. The reasons behind these rules are in [docs/adr](docs/adr). If a task needs a rule broken, stop and ask, then record the decision in a new ADR.
 
+`pnpm test` checks the rules that can be read from the source, in [tests/architecture/rules.test.ts](tests/architecture/rules.test.ts). If one fails, fix the code. Do not add an exception to the test without asking.
+
 ## Where code goes
 
 | Path | Holds | May import from `@pulse/*` |
