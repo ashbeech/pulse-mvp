@@ -53,6 +53,6 @@ export const StreamCursorSchema = z.string().regex(/^\d{1,16}-\d{1,16}$/);
 export const StreamMessageSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('events'), events: z.array(PulseEventSchema) }),
   z.strictObject({ kind: z.literal('status'), status: z.enum(['live', 'degraded']) }),
-  z.strictObject({ kind: z.literal('resync'), reason: z.enum(['cursor_expired', 'slow_client', 'recovered']) }),
+  z.strictObject({ kind: z.literal('resync'), reason: z.enum(['cursor_expired', 'slow_client']) }),
 ]);
 export type StreamMessage = z.infer<typeof StreamMessageSchema>;

@@ -1,0 +1,27 @@
+// Concept: downsampling on read. A chart is a few hundred pixels wide, so each range has a bucket size
+// that returns 60 to 120 points however many samples lie behind them.
+import type { FleetHistory, HistoryRange, MachineHistory } from '@pulse/contracts';
+import type { Database } from '@pulse/database';
+import { readHistory } from '../repositories/fleet.repo.ts';
+import type { FleetService } from './fleet.service.ts';
+
+const RANGES: Record<HistoryRange, { rangeSeconds: number; bucketSeconds: number }> = {
+  '15m': { rangeSeconds: 900, bucketSeconds: 15 },
+  '1h': { rangeSeconds: 3_600, bucketSeconds: 30 },
+  '2h': { rangeSeconds: 7_200, bucketSeconds: 60 },
+};
+
+export function createHistoryService(db: Database, fleet: FleetService) {
+  return {
+    async forMachine(organisationId: string, machineId: string, range: HistoryRange): Promise<MachineHistory> {
+      await fleet.machine(organisationId, machineId);
+      const points = await readHistory(db, { organisationId, machineId, ...RANGES[range] });
+      return { machineId, range, bucketSeconds: RANGES[range].bucketSeconds, points };
+    },
+    async forFleet(organisationId: string, range: HistoryRange): Promise<FleetHistory> {
+      const points = await readHistory(db, { organisationId, ...RANGES[range] });
+      return { range, bucketSeconds: RANGES[range].bucketSeconds, points };
+    },
+  };
+}
+export type HistoryService = ReturnType<typeof createHistoryService>;

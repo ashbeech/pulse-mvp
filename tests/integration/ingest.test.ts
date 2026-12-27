@@ -4,17 +4,13 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { and, eq, sql } from 'drizzle-orm';
 import { machineLatest, outboxEvents, telemetrySamples } from '@pulse/database';
 import type { TelemetrySample } from '@pulse/contracts';
-import { buildApp } from '@pulse/api';
-import { openTestDatabase, TEST_SEED } from './test-database.ts';
-import { freshMachine, globexMachine, sampleFor, silentLogger } from './helpers.ts';
+import { INTERNAL_TOKEN, startTestApp } from './test-app.ts';
+import { TEST_SEED } from './test-database.ts';
+import { freshMachine, globexMachine, sampleFor } from './helpers.ts';
 
-const database = await openTestDatabase('ingest');
+const { app, database, stop } = await startTestApp('ingest');
 const { db } = database;
-const app = buildApp({ database, logger: silentLogger, internalToken: 'integration-internal-token' });
-afterAll(async () => {
-  await app.close();
-  await database.close();
-});
+afterAll(stop);
 
 async function send(samples: TelemetrySample[], token: string = TEST_SEED.agentTokens.acme) {
   const response = await app.inject({
@@ -106,7 +102,7 @@ describe('ingest security', () => {
 
   it('keeps metrics behind the internal token', async () => {
     expect((await app.inject('/internal/metrics')).statusCode).toBe(401);
-    const allowed = await app.inject({ url: '/internal/metrics', headers: { 'x-internal-token': 'integration-internal-token' } });
+    const allowed = await app.inject({ url: '/internal/metrics', headers: { 'x-internal-token': INTERNAL_TOKEN } });
     expect(allowed.json().counters['ingest.accepted']).toBeGreaterThan(0);
   });
 });

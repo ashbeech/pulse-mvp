@@ -78,6 +78,32 @@ export const MachineHistorySchema = z.strictObject({
 });
 export type MachineHistory = z.infer<typeof MachineHistorySchema>;
 
+/** The same buckets across every machine in the organisation. */
+export const FleetHistorySchema = z.strictObject({
+  range: HistoryRangeSchema,
+  bucketSeconds: z.int().positive(),
+  points: z.array(HistoryPointSchema),
+});
+export type FleetHistory = z.infer<typeof FleetHistorySchema>;
+
+export const AlertQuerySchema = z.strictObject({
+  status: z.enum(['open', 'resolved', 'all']).default('all'),
+  machineId: z.uuid().optional(),
+  /** `nextBefore` from the previous page. */
+  before: z.iso.datetime().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+export type AlertQuery = z.input<typeof AlertQuerySchema>;
+
+export const AlertListItemSchema = AlertSchema.extend({ hostname: z.string() });
+export type AlertListItem = z.infer<typeof AlertListItemSchema>;
+
+export const AlertPageSchema = z.strictObject({
+  alerts: z.array(AlertListItemSchema),
+  nextBefore: z.iso.datetime().nullable(),
+});
+export type AlertPage = z.infer<typeof AlertPageSchema>;
+
 export const ApiErrorSchema = z.strictObject({
   error: z.enum(['invalid_request', 'unauthenticated', 'forbidden', 'not_found', 'rate_limited', 'overloaded', 'internal']),
   message: z.string(),

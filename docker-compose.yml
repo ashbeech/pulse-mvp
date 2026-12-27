@@ -67,7 +67,9 @@ services:
   api:
     <<: *node
     command: ["node", "apps/api/src/main.ts"]
-    environment: *environment
+    environment:
+      <<: *environment
+      SESSION_SECRET: ${SESSION_SECRET}
     healthcheck:
       <<: *health
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/internal/ready"]
@@ -89,16 +91,33 @@ services:
     environment: *environment
     depends_on: *after-setup
 
+  # Serves the web app and balances requests across the API replicas. The only port meant for a browser.
+  nginx:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/web.Dockerfile
+    image: pulse-mvp-web
+    restart: unless-stopped
+    ports: ["127.0.0.1:8088:80"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      api: { condition: service_healthy }
+    mem_limit: 128m
+
   simulator:
     <<: *node
     command: ["node", "apps/simulator/src/main.ts"]
     environment:
-      INGEST_URL: http://api:3000/api/ingest/telemetry
+      INGEST_URL: http://nginx/api/ingest/telemetry
       INTERNAL_TOKEN: ${INTERNAL_TOKEN}
       ACME_AGENT_TOKEN: ${ACME_AGENT_TOKEN}
       GLOBEX_AGENT_TOKEN: ${GLOBEX_AGENT_TOKEN}
     depends_on:
-      api: { condition: service_healthy }
+      nginx: { condition: service_healthy }
 
 volumes:
   postgres-data:

@@ -23,7 +23,7 @@ export async function runAsAdmin(...statements: string[]): Promise<void> {
 /** Copies the seeded template, which takes well under a second. */
 export async function openTestDatabase(name: string): Promise<DatabaseClient> {
   const copy = `${TEST_DATABASE}_${name}`;
-  await runAsAdmin(`drop database if exists ${copy} with (force)`, `create database ${copy} template ${TEST_DATABASE}`);
+  await runAsAdmin(`drop database if exists ${copy} with (force)`, `create database ${copy} template ${TEST_DATABASE} strategy file_copy`);
   return createDatabase({ url: urlFor(copy), max: 5 });
 }
 

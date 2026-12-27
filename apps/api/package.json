@@ -12,6 +12,7 @@
     "zod": "^4.6.7"
   },
   "exports": {
-    ".": "./src/app.ts"
+    ".": "./src/app.ts",
+    "./gateway": "./src/realtime/gateway.ts"
   }
 }

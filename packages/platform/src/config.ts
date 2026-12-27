@@ -9,7 +9,6 @@ export const TUNING = {
     cpu: { openAbove: 90, closeBelow: 80 },
     memory: { openAbove: 92, closeBelow: 85 },
   },
-  health: { warningLatencyMs: 150 },
   offline: { afterMs: 15_000, sweepEveryMs: 5_000 },
   retention: { rawMs: 2 * 60 * 60 * 1_000, sweepEveryMs: 60_000 },
   outbox: { batchSize: 500, idleMs: 100 },
@@ -22,6 +21,12 @@ export const TUNING = {
     blockMs: 2_000,
     maxAttempts: 5,
     claimIdleMs: 60_000,
+  },
+  live: {
+    flushMs: 250,
+    heartbeatMs: 15_000,
+    /** A browser this far behind is disconnected and told to fetch a fresh snapshot. */
+    maxBufferedBytes: 1_000_000,
   },
   /** Per API replica. Three replicas see about 111 samples per second each in normal running. */
   ingest: { samplesPerSecond: 400 },

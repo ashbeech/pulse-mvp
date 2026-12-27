@@ -2,7 +2,7 @@
 
 A small real-time endpoint monitoring platform. It shows how telemetry from 1,000 simulated machines moves through an event-driven backend to a live dashboard, and what happens when parts of that system fail.
 
-This is an independent demonstration. It is being built in phases, and Phases 1 (foundations) and 2 (event pipeline) are done. There is no user interface yet.
+This is an independent demonstration. It is being built in phases, and Phases 1 to 3 are done: foundations, event pipeline and live dashboard.
 
 ## Run it
 
@@ -10,11 +10,11 @@ You need Docker with Compose, and pnpm 10.
 
 ```bash
 cp .env.example .env
-docker compose up --build -d
-docker compose logs -f migrate
+docker compose up --build -d --wait
+open http://localhost:8088
 ```
 
-The last command waits for setup and should end with `seed complete`. The database then holds two organisations, 1,000 machines and two hours of history.
+The first build takes a few minutes. Setup then loads two organisations, 1,000 machines and two hours of history.
 
 Postgres is on `127.0.0.1:55432` and Redis on `127.0.0.1:56379`. Neither accepts connections from the network.
 
@@ -44,4 +44,5 @@ The password for all four is `DEMO_PASSWORD` in `.env`.
 
 - [Phase 1: foundations](docs/phases/phase-1.md)
 - [Phase 2: event pipeline](docs/phases/phase-2.md)
-- Decisions: [constraints in the database](docs/adr/0001-database-enforces-invariants.md), [stateless sessions](docs/adr/0002-stateless-encrypted-sessions.md), [transactional outbox](docs/adr/0003-transactional-outbox.md), [Streams and Pub/Sub](docs/adr/0004-streams-and-pubsub.md)
+- [Phase 3: live dashboard](docs/phases/phase-3.md)
+- Decisions: [constraints in the database](docs/adr/0001-database-enforces-invariants.md), [stateless sessions](docs/adr/0002-stateless-encrypted-sessions.md), [transactional outbox](docs/adr/0003-transactional-outbox.md), [Streams and Pub/Sub](docs/adr/0004-streams-and-pubsub.md), [SSE with replay](docs/adr/0005-sse-with-replay.md)
