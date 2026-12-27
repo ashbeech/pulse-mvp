@@ -1,1 +1,1 @@
-{"name":"@pulse/tests","private":true,"type":"module","devDependencies":{"@pulse/contracts":"workspace:*","@pulse/database":"workspace:*","@pulse/platform":"workspace:*","@types/pg":"^8.23.1","drizzle-orm":"^0.45.4","pg":"^8.23.1"}}
+{"name":"@pulse/tests","private":true,"type":"module","devDependencies":{"@pulse/api":"workspace:*","@pulse/contracts":"workspace:*","@pulse/database":"workspace:*","@pulse/platform":"workspace:*","@pulse/worker":"workspace:*","@types/pg":"^8.23.1","drizzle-orm":"^0.45.4","pg":"^8.23.1"}}

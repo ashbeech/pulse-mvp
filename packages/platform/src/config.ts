@@ -12,6 +12,17 @@ export const TUNING = {
   health: { warningLatencyMs: 150 },
   offline: { afterMs: 15_000, sweepEveryMs: 5_000 },
   retention: { rawMs: 2 * 60 * 60 * 1_000, sweepEveryMs: 60_000 },
+  outbox: { batchSize: 500, idleMs: 100 },
+  streams: {
+    /** About ten minutes of normal load. Redis may trim entries that a stopped worker has not read yet. */
+    eventsMaxLength: 200_000,
+    /** How long a disconnected browser can still catch up by replay. */
+    replayWindowMs: 5 * 60 * 1_000,
+    readCount: 500,
+    blockMs: 2_000,
+    maxAttempts: 5,
+    claimIdleMs: 60_000,
+  },
   /** Per API replica. Three replicas see about 111 samples per second each in normal running. */
   ingest: { samplesPerSecond: 400 },
   simulator: { maxRetryDelayMs: 5_000 },
@@ -28,6 +39,11 @@ export const SessionEnvSchema = z.object({
   SESSION_SECRET: z.string().min(32),
   /** Off for local HTTP. Safari ignores Secure cookies on http://localhost. */
   COOKIE_SECURE: z.stringbool().default(false),
+});
+
+export const InternalEnvSchema = z.object({
+  INTERNAL_TOKEN: z.string().min(16),
+  INTERNAL_PORT: z.coerce.number().int().min(1).max(65_535).default(9_000),
 });
 
 export const SeedEnvSchema = z.object({

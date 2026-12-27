@@ -4,6 +4,8 @@ import { pino, type DestinationStream, type Logger } from 'pino';
 
 const secretFields = ['password', 'passwordHash', 'token', 'authorization', 'cookie', 'SESSION_SECRET'];
 
+export type { Logger } from 'pino';
+
 export function createLogger(service: string, destination?: DestinationStream): Logger {
   const options = {
     name: service,

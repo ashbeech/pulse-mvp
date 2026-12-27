@@ -1,5 +1,5 @@
 // Concept: two test projects. Unit tests need nothing running.
-// Integration tests need Postgres and Redis from Compose and run one file at a time.
+// Integration tests need Postgres and Redis from Compose and give each file its own database.
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
@@ -18,7 +18,7 @@ export default defineConfig({
           environment: 'node',
           include: ['tests/integration/**/*.test.ts'],
           globalSetup: ['tests/integration/global-setup.ts'],
-          fileParallelism: false,
+          maxWorkers: 4,
           testTimeout: 20_000,
           hookTimeout: 60_000,
         },

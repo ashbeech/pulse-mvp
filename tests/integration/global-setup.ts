@@ -1,19 +1,15 @@
-// Concept: start every test run from an empty database, built by the same migrations and seed as the demo.
-// It only ever drops `pulse_test`.
-import pg from 'pg';
-import { runMigrations, seed } from '@pulse/database';
-import { openTestDatabase, TEST_DATABASE, TEST_SEED, urlFor } from './test-database.ts';
+// Concept: every test run starts from an empty database, built by the same migrations and seed as the demo.
+// It only ever drops databases whose names start with `pulse_test`.
+import { createDatabase, runMigrations, seed } from '@pulse/database';
+import { runAsAdmin, TEST_DATABASE, TEST_SEED, urlFor } from './test-database.ts';
 
 export default async function setup(): Promise<void> {
-  const admin = new pg.Client({ connectionString: urlFor('postgres') });
-  await admin.connect().catch((error: unknown) => {
-    throw new Error('Postgres is not reachable. Run: docker compose up -d postgres redis', { cause: error });
-  });
-  await admin.query(`drop database if exists ${TEST_DATABASE} with (force)`);
-  await admin.query(`create database ${TEST_DATABASE}`);
-  await admin.end();
-
-  const database = openTestDatabase();
+  await runAsAdmin(`drop database if exists ${TEST_DATABASE} with (force)`, `create database ${TEST_DATABASE}`).catch(
+    (error: unknown) => {
+      throw new Error('Postgres is not reachable. Run: docker compose up -d postgres redis', { cause: error });
+    },
+  );
+  const database = createDatabase({ url: urlFor(TEST_DATABASE), max: 5 });
   try {
     await runMigrations(database.db);
     await seed(database.db, TEST_SEED);

@@ -8,6 +8,12 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/platform/package.json packages/platform/
 COPY packages/database/package.json packages/database/
+COPY apps/api/package.json apps/api/
+COPY apps/worker/package.json apps/worker/
+COPY apps/simulator/package.json apps/simulator/
 RUN pnpm install --frozen-lockfile --prod
 COPY packages packages
+COPY apps/api apps/api
+COPY apps/worker apps/worker
+COPY apps/simulator apps/simulator
 USER node

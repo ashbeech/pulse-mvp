@@ -6,7 +6,7 @@ import { alerts, machineLatest, machines, runMigrations, seed, telemetrySamples,
 import { DEMO_ORGANISATIONS, demoMachines, stableUuid, verifyPassword } from '@pulse/platform';
 import { openTestDatabase, TEST_SEED } from './test-database.ts';
 
-const { db, close } = openTestDatabase();
+const { db, close } = await openTestDatabase('schema');
 afterAll(close);
 
 const [acme, globex] = DEMO_ORGANISATIONS;

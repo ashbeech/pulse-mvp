@@ -1,5 +1,22 @@
 name: pulse-mvp
 
+# Settings shared by every Node service. They all run the same image with a different command.
+x-node: &node
+  image: pulse-mvp-node
+  init: true
+  restart: unless-stopped
+  stop_grace_period: 10s
+  mem_limit: 384m
+  healthcheck: &health
+    test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9000/internal/health"]
+    interval: 5s
+    timeout: 3s
+    retries: 10
+x-environment: &environment
+  DATABASE_URL: postgres://pulse:${POSTGRES_PASSWORD}@postgres:5432/pulse
+  REDIS_URL: redis://redis:6379
+  INTERNAL_TOKEN: ${INTERNAL_TOKEN}
+
 services:
   postgres:
     image: postgres:18-alpine
@@ -46,6 +63,42 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
     mem_limit: 256m
+
+  api:
+    <<: *node
+    command: ["node", "apps/api/src/main.ts"]
+    environment: *environment
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/internal/ready"]
+    depends_on: &after-setup
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+
+  # Publishes committed events from Postgres to the Redis stream.
+  relay:
+    <<: *node
+    command: ["node", "apps/worker/src/relay-main.ts"]
+    environment: *environment
+    depends_on: *after-setup
+
+  # Reads the stream. Evaluates alerts, fans events out to browsers, and runs the sweeps.
+  worker:
+    <<: *node
+    command: ["node", "apps/worker/src/worker-main.ts"]
+    environment: *environment
+    depends_on: *after-setup
+
+  simulator:
+    <<: *node
+    command: ["node", "apps/simulator/src/main.ts"]
+    environment:
+      INGEST_URL: http://api:3000/api/ingest/telemetry
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN}
+      ACME_AGENT_TOKEN: ${ACME_AGENT_TOKEN}
+      GLOBEX_AGENT_TOKEN: ${GLOBEX_AGENT_TOKEN}
+    depends_on:
+      api: { condition: service_healthy }
 
 volumes:
   postgres-data:

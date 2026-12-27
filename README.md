@@ -2,7 +2,7 @@
 
 A small real-time endpoint monitoring platform. It shows how telemetry from 1,000 simulated machines moves through an event-driven backend to a live dashboard, and what happens when parts of that system fail.
 
-This is an independent demonstration. It is being built in phases, and Phase 1 (foundations) is done. There is no user interface yet.
+This is an independent demonstration. It is being built in phases, and Phases 1 (foundations) and 2 (event pipeline) are done. There is no user interface yet.
 
 ## Run it
 
@@ -43,4 +43,5 @@ The password for all four is `DEMO_PASSWORD` in `.env`.
 ## Read it
 
 - [Phase 1: foundations](docs/phases/phase-1.md)
-- Decisions: [constraints in the database](docs/adr/0001-database-enforces-invariants.md), [stateless sessions](docs/adr/0002-stateless-encrypted-sessions.md)
+- [Phase 2: event pipeline](docs/phases/phase-2.md)
+- Decisions: [constraints in the database](docs/adr/0001-database-enforces-invariants.md), [stateless sessions](docs/adr/0002-stateless-encrypted-sessions.md), [transactional outbox](docs/adr/0003-transactional-outbox.md), [Streams and Pub/Sub](docs/adr/0004-streams-and-pubsub.md)
