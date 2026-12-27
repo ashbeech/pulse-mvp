@@ -25,9 +25,11 @@ pnpm install
 pnpm typecheck
 pnpm test
 pnpm test:integration
+pnpm test:e2e
+pnpm test:load steady
 ```
 
-pnpm downloads Node 26 for this project on install. Your global Node does not change. Integration tests need the containers running, and use their own `pulse_test` database.
+pnpm downloads Node 26 for this project on install. Your global Node does not change. Integration tests need Postgres and Redis running, and use their own `pulse_test` databases. The browser tests need the whole stack and Google Chrome. The load tests run k6 in Docker. Use `spike` instead of `steady` for the spike test.
 
 ## Demo accounts
 
@@ -37,8 +39,9 @@ pnpm downloads Node 26 for this project on install. Your global Node does not ch
 | `viewer@acme.example` | Acme | Viewer |
 | `admin@globex.example` | Globex, 300 machines | Admin |
 | `viewer@globex.example` | Globex | Viewer |
+| `consultant@pulse.example` | Both, with a switcher in the header | Viewer |
 
-The password for all four is `DEMO_PASSWORD` in `.env`.
+The password for all of them is `DEMO_PASSWORD` in `.env`.
 
 ## Read it
 
@@ -50,4 +53,6 @@ Start with the [walkthrough](docs/00-walkthrough.md).
 - [Phase 3: live dashboard](docs/phases/phase-3.md)
 - [Phase 4: scale-out and degradation](docs/phases/phase-4.md)
 - [Phase 5: Engineering Lab](docs/phases/phase-5.md)
-- Decisions: [constraints in the database](docs/adr/0001-database-enforces-invariants.md), [stateless sessions](docs/adr/0002-stateless-encrypted-sessions.md), [transactional outbox](docs/adr/0003-transactional-outbox.md), [Streams and Pub/Sub](docs/adr/0004-streams-and-pubsub.md), [SSE with replay](docs/adr/0005-sse-with-replay.md), [caching and load shedding](docs/adr/0006-caching-and-load-shedding.md), [the Lab and Docker access](docs/adr/0007-lab-and-docker-access.md)
+- [Phase 7: history, tracing and a real agent](docs/phases/phase-7.md)
+- [Measured results](docs/03-measured-results.md), [limitations](docs/04-limitations.md) and [cloud deployment](docs/05-cloud-deploy.md)
+- Decisions: [constraints in the database](docs/adr/0001-database-enforces-invariants.md), [stateless sessions](docs/adr/0002-stateless-encrypted-sessions.md), [transactional outbox](docs/adr/0003-transactional-outbox.md), [Streams and Pub/Sub](docs/adr/0004-streams-and-pubsub.md), [SSE with replay](docs/adr/0005-sse-with-replay.md), [caching and load shedding](docs/adr/0006-caching-and-load-shedding.md), [the Lab and Docker access](docs/adr/0007-lab-and-docker-access.md), [partitions and rollups](docs/adr/0008-partitions-and-rollups.md)

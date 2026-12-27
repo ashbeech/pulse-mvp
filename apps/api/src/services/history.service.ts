@@ -1,5 +1,5 @@
 // Concept: downsampling on read. A chart is a few hundred pixels wide, so each range has a bucket size
-// that returns 60 to 120 points however many samples lie behind them. Results are cached for a few seconds.
+// that returns 60 to 144 points however many samples lie behind them. Results are cached for a few seconds.
 import type { FleetHistory, HistoryRange, MachineHistory } from '@pulse/contracts';
 import type { Database } from '@pulse/database';
 import type { JsonCache } from '../cache/cache-aside.ts';
@@ -8,10 +8,11 @@ import type { Admission } from '../middleware/admission.ts';
 import { readHistory, type HistoryQuery } from '../repositories/fleet.repo.ts';
 import type { FleetService } from './fleet.service.ts';
 
-const RANGES: Record<HistoryRange, { rangeSeconds: number; bucketSeconds: number }> = {
-  '15m': { rangeSeconds: 900, bucketSeconds: 15 },
-  '1h': { rangeSeconds: 3_600, bucketSeconds: 30 },
-  '2h': { rangeSeconds: 7_200, bucketSeconds: 60 },
+const RANGES: Record<HistoryRange, Pick<HistoryQuery, 'rangeSeconds' | 'bucketSeconds' | 'source'>> = {
+  '15m': { rangeSeconds: 900, bucketSeconds: 15, source: 'samples' },
+  '1h': { rangeSeconds: 3_600, bucketSeconds: 60, source: 'rollups' },
+  '2h': { rangeSeconds: 7_200, bucketSeconds: 60, source: 'rollups' },
+  '24h': { rangeSeconds: 86_400, bucketSeconds: 600, source: 'rollups' },
 };
 
 /**

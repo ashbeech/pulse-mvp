@@ -14,9 +14,13 @@
     "typecheck": "tsc -p tsconfig.json && pnpm --filter @pulse/web typecheck",
     "test": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
+    "test:e2e": "playwright test --config tests/e2e/playwright.config.ts",
+    "test:load": "tests/load/run.sh",
+    "agent": "node apps/agent/src/main.ts",
     "db:generate": "pnpm --filter @pulse/database generate"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",

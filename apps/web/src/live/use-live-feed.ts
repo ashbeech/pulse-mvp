@@ -3,15 +3,19 @@
 import { useEffect } from 'react';
 import { fetchSnapshot, queryClient, signOutLocally } from '../api/queries.ts';
 import { EventBuffer } from './event-buffer.ts';
-import { liveActions } from './live-store.ts';
+import { liveActions, useLiveStore } from './live-store.ts';
 import { LiveClient } from './sse-client.ts';
 
-export function useLiveFeed(userId: string): void {
+const RELOAD_FOR_NEW_MACHINE_MS = 10_000;
+
+/** `sessionKey` changes with the user or the organisation, which closes the old stream and empties the store. */
+export function useLiveFeed(sessionKey: string): void {
   useEffect(() => {
     const buffer = new EventBuffer((events) => {
       liveActions.events(events);
       if (events.some((event) => event.type.startsWith('alert.'))) void queryClient.invalidateQueries({ queryKey: ['alerts'] });
     });
+    let reloadedAt = Date.now();
     const client = new LiveClient({
       fetchSnapshot,
       openStream: (url) => new EventSource(url),
@@ -19,7 +23,15 @@ export function useLiveFeed(userId: string): void {
         buffer.flush();
         liveActions.snapshot(snapshot);
       },
-      onEvents: (events) => buffer.push(events),
+      onEvents: (events) => {
+        buffer.push(events);
+        // A machine enrolled after the snapshot. Only a new snapshot has its name and details.
+        const { machines } = useLiveStore.getState();
+        if (Date.now() - reloadedAt > RELOAD_FOR_NEW_MACHINE_MS && events.some((event) => !machines[event.machineId])) {
+          reloadedAt = Date.now();
+          client.reload();
+        }
+      },
       onConnection: liveActions.connection,
       onSignedOut: signOutLocally,
     });
@@ -29,5 +41,5 @@ export function useLiveFeed(userId: string): void {
       buffer.clear();
       liveActions.reset();
     };
-  }, [userId]);
+  }, [sessionKey]);
 }

@@ -2,7 +2,7 @@
 // "one open alert per rule" are constraints here, so a bug in a service cannot break them.
 import { sql } from 'drizzle-orm';
 import {
-  bigint, bigserial, boolean, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey, real, text, timestamp,
+  bigint, bigserial, boolean, check, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey, real, text, timestamp,
   unique, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';
 import type { PulseEvent } from '@pulse/contracts';
@@ -11,6 +11,7 @@ export const userRole = pgEnum('user_role', ['admin', 'viewer']);
 export const machineKind = pgEnum('machine_kind', ['workstation', 'vdi']);
 export const connectionStatus = pgEnum('connection_status', ['online', 'offline']);
 export const alertRule = pgEnum('alert_rule', ['cpu_high', 'memory_high']);
+export const agentTokenKind = pgEnum('agent_token_kind', ['fleet', 'machine', 'enrolment']);
 export const alertSeverity = pgEnum('alert_severity', ['warning', 'critical']);
 
 const time = (name: string) => timestamp(name, { withTimezone: true });
@@ -23,20 +24,21 @@ export const organisations = pgTable('organisations', {
 
 export const users = pgTable('users', {
   id: uuid().primaryKey(),
-  organisationId: uuid('organisation_id').notNull().references(() => organisations.id),
   email: text().notNull().unique(),
   passwordHash: text('password_hash').notNull(),
-  role: userRole().notNull(),
   isOperator: boolean('is_operator').notNull().default(false),
 });
 
-export const agentTokens = pgTable('agent_tokens', {
-  id: uuid().primaryKey(),
-  organisationId: uuid('organisation_id').notNull().references(() => organisations.id),
-  label: text().notNull(),
-  tokenHash: text('token_hash').notNull().unique(),
-  revokedAt: time('revoked_at'),
-});
+/** One person can belong to several organisations, with a different role in each. */
+export const memberships = pgTable(
+  'memberships',
+  {
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    organisationId: uuid('organisation_id').notNull().references(() => organisations.id),
+    role: userRole().notNull(),
+  },
+  (table) => [primaryKey({ name: 'memberships_pkey', columns: [table.userId, table.organisationId] })],
+);
 
 export const machines = pgTable(
   'machines',
@@ -54,6 +56,31 @@ export const machines = pgTable(
     // The target of the composite foreign keys below.
     unique('machines_organisation_id_id_key').on(table.organisationId, table.id),
     unique('machines_organisation_id_hostname_key').on(table.organisationId, table.hostname),
+  ],
+);
+
+/**
+ * A `fleet` token reports for any machine in its organisation, like a site gateway. A `machine` token reports for
+ * one machine only. An `enrolment` token cannot report at all. It can only register a machine and get its token.
+ */
+export const agentTokens = pgTable(
+  'agent_tokens',
+  {
+    id: uuid().primaryKey(),
+    organisationId: uuid('organisation_id').notNull().references(() => organisations.id),
+    kind: agentTokenKind().notNull().default('fleet'),
+    machineId: uuid('machine_id'),
+    label: text().notNull(),
+    tokenHash: text('token_hash').notNull().unique(),
+    revokedAt: time('revoked_at'),
+  },
+  (table) => [
+    foreignKey({
+      name: 'agent_tokens_machine_fk',
+      columns: [table.organisationId, table.machineId],
+      foreignColumns: [machines.organisationId, machines.id],
+    }),
+    check('agent_tokens_machine_matches_kind', sql`(${table.kind} = 'machine') = (${table.machineId} is not null)`),
   ],
 );
 
@@ -88,6 +115,10 @@ export const machineLatest = pgTable(
   ],
 );
 
+/**
+ * Split into 15-minute partitions by `measured_at`. Old history is removed by dropping a partition, which is instant
+ * and leaves nothing to vacuum. The migration creates the partitions, because Drizzle cannot describe them.
+ */
 export const telemetrySamples = pgTable(
   'telemetry_samples',
   {
@@ -96,13 +127,42 @@ export const telemetrySamples = pgTable(
     ...readings,
   },
   (table) => [
-    // The dedupe constraint. As the primary key it needs no second index.
-    primaryKey({ name: 'telemetry_samples_pkey', columns: [table.machineId, table.sequence] }),
+    // The dedupe constraint. Postgres requires the partition column in it. A retry repeats all three values.
+    primaryKey({ name: 'telemetry_samples_pkey', columns: [table.machineId, table.sequence, table.measuredAt] }),
     // nullsFirst matches a plain ORDER BY ... DESC, so Postgres can read rows in order without sorting.
     index('telemetry_samples_history_idx').on(table.organisationId, table.machineId, table.measuredAt.desc().nullsFirst()),
     index('telemetry_samples_received_idx').on(table.receivedAt),
     foreignKey({
       name: 'telemetry_samples_machine_fk',
+      columns: [table.organisationId, table.machineId],
+      foreignColumns: [machines.organisationId, machines.id],
+    }),
+  ],
+);
+
+/** One row per machine and minute. Long ranges read these instead of raw samples, and they outlive them. */
+export const telemetryRollups = pgTable(
+  'telemetry_rollups',
+  {
+    machineId: uuid('machine_id').notNull(),
+    organisationId: uuid('organisation_id').notNull(),
+    bucketAt: time('bucket_at').notNull(),
+    samples: integer().notNull(),
+    cpuMin: real('cpu_min').notNull(),
+    cpuAvg: real('cpu_avg').notNull(),
+    cpuMax: real('cpu_max').notNull(),
+    memoryMin: real('memory_min').notNull(),
+    memoryAvg: real('memory_avg').notNull(),
+    memoryMax: real('memory_max').notNull(),
+    latencyAvg: real('latency_avg').notNull(),
+    latencyMax: real('latency_max').notNull(),
+  },
+  (table) => [
+    primaryKey({ name: 'telemetry_rollups_pkey', columns: [table.machineId, table.bucketAt] }),
+    index('telemetry_rollups_organisation_idx').on(table.organisationId, table.bucketAt),
+    index('telemetry_rollups_bucket_idx').on(table.bucketAt),
+    foreignKey({
+      name: 'telemetry_rollups_machine_fk',
       columns: [table.organisationId, table.machineId],
       foreignColumns: [machines.organisationId, machines.id],
     }),

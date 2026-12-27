@@ -3,29 +3,30 @@
 import type { FastifyRequest } from 'fastify';
 import { hashAgentToken } from '@pulse/platform';
 import { AppError } from '../errors.ts';
+import type { AgentIdentity } from '../repositories/agent.repo.ts';
 
 const CACHE_MS = 30_000;
 const MAX_CACHED = 1_000;
 
-export type AgentLookup = (tokenHash: string) => Promise<string | null>;
+export type AgentLookup = (tokenHash: string) => Promise<AgentIdentity | null>;
 
-export function createAgentAuth(findOrganisation: AgentLookup) {
-  const cache = new Map<string, { organisationId: string; expiresAt: number }>();
+export function createAgentAuth(findAgent: AgentLookup) {
+  const cache = new Map<string, { agent: AgentIdentity; expiresAt: number }>();
 
-  return async (request: FastifyRequest): Promise<string> => {
+  return async (request: FastifyRequest): Promise<AgentIdentity> => {
     const [scheme, token] = (request.headers.authorization ?? '').split(' ');
     if (scheme !== 'Bearer' || !token) throw new AppError('unauthenticated', 'Agent token required');
     const hash = hashAgentToken(token);
     const cached = cache.get(hash);
-    if (cached && cached.expiresAt > Date.now()) return cached.organisationId;
+    if (cached && cached.expiresAt > Date.now()) return cached.agent;
 
-    const organisationId = await findOrganisation(hash);
-    if (!organisationId) {
+    const agent = await findAgent(hash);
+    if (!agent) {
       cache.delete(hash);
       throw new AppError('unauthenticated', 'Agent token not recognised');
     }
     if (cache.size >= MAX_CACHED) cache.clear();
-    cache.set(hash, { organisationId, expiresAt: Date.now() + CACHE_MS });
-    return organisationId;
+    cache.set(hash, { agent, expiresAt: Date.now() + CACHE_MS });
+    return agent;
   };
 }

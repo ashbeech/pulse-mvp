@@ -5,6 +5,7 @@ import { useLabState, useRestoreLab, useStartScenario, useStartService } from '.
 import { formatClock, formatDuration, useNow } from '../../ui/format.ts';
 import { linkTo } from '../../ui/router.ts';
 import { LabCharts } from './LabCharts.tsx';
+import { RenderPressure } from './RenderPressure.tsx';
 import { SCENARIO_GROUPS, SCENARIO_TITLES, type ScenarioInfo } from './scenarios.ts';
 
 export function LabPage() {
@@ -45,6 +46,7 @@ export function LabPage() {
         <div className="lab-main">
           <Runs runs={runs} now={now} />
           <LabCharts points={points} runs={runs} />
+          <RenderPressure />
         </div>
       </div>
     </main>

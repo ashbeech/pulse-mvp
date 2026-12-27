@@ -29,5 +29,5 @@ export async function openTestDatabase(name: string, onQuery?: () => void): Prom
 
 export const TEST_SEED = {
   password: 'integration-test-password',
-  agentTokens: { acme: 'acme-integration-test-token', globex: 'globex-integration-test-token' },
+  agentTokens: { acme: 'acme-integration-test-token', globex: 'globex-integration-test-token', enrolment: 'acme-integration-enrolment-token' },
 };

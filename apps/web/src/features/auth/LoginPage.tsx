@@ -4,7 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { useLogin } from '../../api/queries.ts';
 import { Brand } from '../../ui/Brand.tsx';
 
-const DEMO_ACCOUNTS = ['admin@acme.example', 'viewer@acme.example', 'admin@globex.example', 'viewer@globex.example'];
+const DEMO_ACCOUNTS = ['admin@acme.example', 'viewer@acme.example', 'admin@globex.example', 'viewer@globex.example', 'consultant@pulse.example'];
 
 export function LoginPage() {
   const login = useLogin();

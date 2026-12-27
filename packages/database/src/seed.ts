@@ -1,18 +1,43 @@
 // Concept: a repeatable seed. It can run on every startup, because each insert tolerates existing rows.
-// It also backfills two hours of history, so charts and the cache comparison have real data at once.
+// It also backfills two hours of samples and a day of rollups, so charts and the cache comparison have real data at once.
 import { sql } from 'drizzle-orm';
 import { DEMO_ORGANISATIONS, demoMachines, hashAgentToken, hashPassword, stableUuid, TUNING } from '@pulse/platform';
 import type { Database } from './client.ts';
-import { agentTokens, machines, organisations, users } from './schema.ts';
+import { ensurePartitions } from './partitions.ts';
+import { rollUpSamples } from './rollups.ts';
+import { agentTokens, machines, memberships, organisations, users } from './schema.ts';
 
 const BACKFILL_STEP_SECONDS = 30;
 
-export type SeedOptions = { password: string; agentTokens: { acme: string; globex: string } };
+export type SeedOptions = { password: string; agentTokens: { acme: string; globex: string; enrolment: string } };
+const accounts = [
+  ...DEMO_ORGANISATIONS.flatMap((organisation) =>
+    (['admin', 'viewer'] as const).map((role) => ({
+      id: stableUuid(`user:${organisation.slug}:${role}`),
+      email: `${role}@${organisation.slug}.example`,
+      isOperator: organisation.slug === 'acme' && role === 'admin',
+      organisationIds: [organisation.id],
+      role,
+    })),
+  ),
+  // Works for both customers, to show switching between organisations.
+  {
+    id: stableUuid('user:consultant'),
+    email: 'consultant@pulse.example',
+    isOperator: false,
+    organisationIds: DEMO_ORGANISATIONS.map((organisation) => organisation.id),
+    role: 'viewer' as const,
+  },
+];
+
 export type SeedResult = { machines: number; backfilledSamples: number };
 
 export async function seed(db: Database, options: SeedOptions): Promise<SeedResult> {
   const fleet = DEMO_ORGANISATIONS.flatMap(demoMachines);
   const passwordHash = await hashPassword(options.password);
+
+  const now = Date.now();
+  await ensurePartitions(db, new Date(now - TUNING.retention.rawMs), new Date(now + TUNING.partitions.aheadMs));
 
   return db.transaction(async (tx) => {
     await tx
@@ -22,31 +47,33 @@ export async function seed(db: Database, options: SeedOptions): Promise<SeedResu
 
     await tx
       .insert(users)
-      .values(
-        DEMO_ORGANISATIONS.flatMap((organisation) =>
-          (['admin', 'viewer'] as const).map((role) => ({
-            id: stableUuid(`user:${organisation.slug}:${role}`),
-            organisationId: organisation.id,
-            email: `${role}@${organisation.slug}.example`,
-            passwordHash,
-            role,
-            isOperator: organisation.slug === 'acme' && role === 'admin',
-          })),
-        ),
-      )
+      .values(accounts.map(({ id, email, isOperator }) => ({ id, email, isOperator, passwordHash })))
       // Update rather than skip, so changing the value in .env takes effect on the next start.
       .onConflictDoUpdate({ target: users.id, set: { passwordHash: sql`excluded.password_hash` } });
 
     await tx
+      .insert(memberships)
+      .values(accounts.flatMap(({ id, organisationIds, role }) => organisationIds.map((organisationId) => ({ userId: id, organisationId, role }))))
+      .onConflictDoNothing();
+
+    await tx
       .insert(agentTokens)
-      .values(
-        DEMO_ORGANISATIONS.map((organisation) => ({
+      .values([
+        ...DEMO_ORGANISATIONS.map((organisation) => ({
           id: stableUuid(`agent-token:${organisation.slug}`),
           organisationId: organisation.id,
+          kind: 'fleet' as const,
           label: 'Demo simulator',
           tokenHash: hashAgentToken(options.agentTokens[organisation.slug]),
         })),
-      )
+        {
+          id: stableUuid('agent-token:enrolment'),
+          organisationId: DEMO_ORGANISATIONS[0].id,
+          kind: 'enrolment' as const,
+          label: 'Agent enrolment',
+          tokenHash: hashAgentToken(options.agentTokens.enrolment),
+        },
+      ])
       .onConflictDoUpdate({ target: agentTokens.id, set: { tokenHash: sql`excluded.token_hash` } });
 
     await tx.insert(machines).values(fleet).onConflictDoNothing();
@@ -101,5 +128,21 @@ async function backfill(tx: Pick<Database, 'execute'>): Promise<number> {
     order by machine_id, sequence desc
     on conflict (machine_id) do nothing
   `);
+  // Older history exists only as rollups, one per ten minutes. The two hours of samples are rolled up normally.
+  await tx.execute(sql`
+    insert into telemetry_rollups
+      (machine_id, organisation_id, bucket_at, samples, cpu_min, cpu_avg, cpu_max, memory_min, memory_avg, memory_max, latency_avg, latency_max)
+    select m.id, m.organisation_id, t.at, 20, v.cpu - 6, v.cpu, v.cpu + 6, v.memory - 1, v.memory, v.memory + 1, v.latency, v.latency + 5
+    from machines m
+    cross join lateral (select (abs(hashtext(m.id::text)::bigint) % 628) / 100.0 as phase) p
+    cross join lateral (
+      select n, date_trunc('minute', now()) - make_interval(mins => n * 10) as at from generate_series(13, 143) as n
+    ) t
+    cross join lateral (
+      select 35 + 18 * sin(t.n / 9.0 + p.phase) as cpu, 55 + 14 * sin(t.n / 31.0 + p.phase * 2) as memory, 20 + 9 * sin(t.n / 7.0 + p.phase) as latency
+    ) v
+    on conflict do nothing
+  `);
+  await rollUpSamples(tx);
   return inserted.rowCount ?? 0;
 }

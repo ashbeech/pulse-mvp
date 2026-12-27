@@ -18,10 +18,13 @@ x-environment: &environment
   DATABASE_URL: postgres://pulse:${POSTGRES_PASSWORD}@postgres:5432/pulse
   REDIS_URL: redis://redis:6379
   INTERNAL_TOKEN: ${INTERNAL_TOKEN}
+  # Empty turns tracing off. See the tracing profile below.
+  OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
 
 services:
   postgres:
     image: postgres:18-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_USER: pulse
       POSTGRES_DB: pulse
@@ -40,6 +43,7 @@ services:
 
   redis:
     image: redis:8-alpine
+    restart: unless-stopped
     # The append-only file keeps streams and consumer groups across a restart.
     # volatile-lru evicts only keys with an expiry, so cache entries go before streams.
     command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--maxmemory", "256mb", "--maxmemory-policy", "volatile-lru"]
@@ -64,6 +68,7 @@ services:
       DEMO_PASSWORD: ${DEMO_PASSWORD}
       ACME_AGENT_TOKEN: ${ACME_AGENT_TOKEN}
       GLOBEX_AGENT_TOKEN: ${GLOBEX_AGENT_TOKEN}
+      ACME_ENROLMENT_TOKEN: ${ACME_ENROLMENT_TOKEN}
     depends_on:
       postgres: { condition: service_healthy }
     mem_limit: 256m
@@ -135,6 +140,13 @@ services:
     networks: [docker-control]
     restart: unless-stopped
     mem_limit: 32m
+
+  # Optional: OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318 docker compose --profile tracing up -d
+  jaeger:
+    image: jaegertracing/jaeger:latest
+    profiles: [tracing]
+    ports: ["127.0.0.1:16686:16686"]
+    mem_limit: 512m
 
   # Local demonstrations only. Never deploy this service or docker-proxy.
   lab:

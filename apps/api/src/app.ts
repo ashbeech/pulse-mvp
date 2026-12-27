@@ -11,7 +11,8 @@ import { createAgentAuth } from './middleware/agent-auth.ts';
 import { createAdmission, EventLoopMonitor } from './middleware/admission.ts';
 import { createSessionGuard } from './middleware/session.ts';
 import { LiveGateway } from './realtime/gateway.ts';
-import { findOrganisationByTokenHash } from './repositories/agent.repo.ts';
+import { findAgentByTokenHash } from './repositories/agent.repo.ts';
+import { registerAgentRoutes } from './routes/agents.ts';
 import { registerAlertRoutes } from './routes/alerts.ts';
 import { registerAuthRoutes } from './routes/auth.ts';
 import { registerFleetRoutes } from './routes/fleet.ts';
@@ -84,8 +85,10 @@ export function buildApp(options: AppOptions): FastifyInstance {
 
   registerErrorHandler(app);
   registerInternalRoutes(app, { db, metrics, flags, internalToken: options.internalToken, isShuttingDown: () => shuttingDown });
+  const authenticateAgent = createAgentAuth((hash) => findAgentByTokenHash(db, hash));
+  registerAgentRoutes(app, authenticateAgent, db);
   registerIngestRoutes(app, {
-    authenticateAgent: createAgentAuth((hash) => findOrganisationByTokenHash(db, hash)),
+    authenticateAgent,
     ingest: createIngestService(db, metrics),
     admission,
   });

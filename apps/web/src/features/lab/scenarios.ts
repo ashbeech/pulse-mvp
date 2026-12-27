@@ -39,5 +39,5 @@ export const SCENARIO_GROUPS: { title: string; items: ScenarioInfo[] }[] = [
 ];
 
 export const SCENARIO_TITLES = Object.fromEntries(
-  SCENARIO_GROUPS.flatMap((group) => group.items.map((item) => [item.scenario, item.stops ? `Stop ${item.title}` : item.title])),
+  SCENARIO_GROUPS.flatMap((group) => group.items.map((item) => [item.scenario, item.stops ? `Stop ${item.title === 'Worker' ? 'worker' : item.title}` : item.title])),
 ) as Record<LabScenario, string>;

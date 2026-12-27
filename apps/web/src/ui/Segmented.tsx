@@ -16,4 +16,5 @@ export const RANGE_OPTIONS = [
   { value: '15m', label: '15 min' },
   { value: '1h', label: '1 hour' },
   { value: '2h', label: '2 hours' },
+  { value: '24h', label: '24 hours' },
 ] as const;

@@ -5,3 +5,5 @@ dist/
 *.log
 *.tsbuildinfo
 coverage/
+.pulse-agent.json
+test-results/

@@ -12,7 +12,8 @@ COPY apps/api/package.json apps/api/
 COPY apps/worker/package.json apps/worker/
 COPY apps/simulator/package.json apps/simulator/
 COPY apps/lab/package.json apps/lab/
-RUN pnpm install --frozen-lockfile --prod --filter '!@pulse/web' --filter '!@pulse/tests'
+COPY apps/agent/package.json apps/agent/
+RUN pnpm install --frozen-lockfile --prod --filter '!@pulse/web' --filter '!@pulse/tests' --filter '!@pulse/agent'
 COPY packages packages
 COPY apps/api apps/api
 COPY apps/worker apps/worker

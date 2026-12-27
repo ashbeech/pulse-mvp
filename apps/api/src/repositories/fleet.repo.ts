@@ -28,11 +28,23 @@ export async function listMachineStates(db: Database, organisationId: string, ma
   }));
 }
 
-export type HistoryQuery = { organisationId: string; machineId?: string; rangeSeconds: number; bucketSeconds: number };
+export type HistoryQuery = {
+  organisationId: string;
+  machineId?: string;
+  rangeSeconds: number;
+  bucketSeconds: number;
+  source: 'samples' | 'rollups';
+};
 
 /** Groups samples into time buckets. Keeps the maximum as well, because an average hides a short spike. */
 export async function readHistory(db: Database, query: HistoryQuery): Promise<HistoryPoint[]> {
-  const { rows } = await db.execute<Omit<HistoryPoint, 'at'> & { at: Date | string }>(sql`
+  const { rows } = await db.execute<Omit<HistoryPoint, 'at'> & { at: Date | string }>(
+    query.source === 'samples' ? fromSamples(query) : fromRollups(query),
+  );
+  return rows.map((row) => ({ ...row, at: new Date(row.at).toISOString() }));
+}
+
+const fromSamples = (query: HistoryQuery) => sql`
     select
       date_bin(make_interval(secs => ${query.bucketSeconds}), measured_at, 'epoch'::timestamptz) as at,
       round(avg(cpu_percent)::numeric, 1)::float8 as "cpuAvg",
@@ -46,6 +58,21 @@ export async function readHistory(db: Database, query: HistoryQuery): Promise<Hi
       ${query.machineId ? sql`and machine_id = ${query.machineId}` : sql``}
       and measured_at > now() - make_interval(secs => ${query.rangeSeconds})
     group by 1
-    order by 1`);
-  return rows.map((row) => ({ ...row, at: new Date(row.at).toISOString() }));
-}
+    order by 1`;
+
+/** Averages are weighted by sample count, because an average of averages is wrong when the counts differ. */
+const fromRollups = (query: HistoryQuery) => sql`
+    select
+      date_bin(make_interval(secs => ${query.bucketSeconds}), bucket_at, 'epoch'::timestamptz) as at,
+      round((sum(cpu_avg * samples) / sum(samples))::numeric, 1)::float8 as "cpuAvg",
+      round(max(cpu_max)::numeric, 1)::float8 as "cpuMax",
+      round((sum(memory_avg * samples) / sum(samples))::numeric, 1)::float8 as "memoryAvg",
+      round(max(memory_max)::numeric, 1)::float8 as "memoryMax",
+      round((sum(latency_avg * samples) / sum(samples))::numeric, 1)::float8 as "latencyAvg",
+      sum(samples)::int as samples
+    from telemetry_rollups
+    where organisation_id = ${query.organisationId}
+      ${query.machineId ? sql`and machine_id = ${query.machineId}` : sql``}
+      and bucket_at > now() - make_interval(secs => ${query.rangeSeconds})
+    group by 1
+    order by 1`;

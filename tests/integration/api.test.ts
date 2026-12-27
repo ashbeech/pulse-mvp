@@ -2,12 +2,13 @@
 // Every attempt to reach another organisation must fail.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  AlertPageSchema, CurrentUserSchema, FleetHistorySchema, FleetSnapshotSchema, MachineHistorySchema, MachineStateSchema,
+  AlertPageSchema, CurrentUserSchema, EnrolResponseSchema, FleetHistorySchema, FleetSnapshotSchema, MachineHistorySchema, MachineStateSchema,
 } from '@pulse/contracts';
 import { alerts } from '@pulse/database';
 import { stableUuid } from '@pulse/platform';
 import { startTestApp, type TestApp } from './test-app.ts';
-import { acme, freshMachine, globex, globexMachine } from './helpers.ts';
+import { TEST_SEED } from './test-database.ts';
+import { acme, freshMachine, globex, globexMachine, sampleFor } from './helpers.ts';
 
 let app: TestApp;
 let acmeCookie: string;
@@ -55,16 +56,68 @@ describe('login', () => {
   });
 });
 
+describe('organisations', () => {
+  const post = (path: string, cookie: string, body: object) =>
+    fetch(`${app.url}${path}`, { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
+  it('lets a member of both switch, and changes what every read returns', async () => {
+    const cookie = await app.login('consultant@pulse.example');
+    const before = CurrentUserSchema.parse(await (await app.get('/api/auth/me', cookie)).json());
+    expect(before.organisations.map((item) => item.id)).toEqual([acme.id, globex.id]);
+    const switched = await post('/api/auth/switch', cookie, { organisationId: globex.id });
+    const next = switched.headers.get('set-cookie')!.split(';')[0]!;
+    expect(CurrentUserSchema.parse(await switched.json()).organisation.id).toBe(globex.id);
+    expect((await app.get(`/api/machines/${globexMachine}`, next)).status).toBe(200);
+    expect((await app.get(`/api/machines/${acmeMachine}`, next)).status).toBe(404);
+  });
+
+  it('refuses an organisation the user does not belong to, and gives no new cookie', async () => {
+    const response = await post('/api/auth/switch', acmeCookie, { organisationId: globex.id });
+    expect([response.status, response.headers.get('set-cookie')]).toEqual([404, null]);
+  });
+});
+
+describe('agent enrolment', () => {
+  const call = (path: string, token: string, body: object) =>
+    fetch(`${app.url}${path}`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const details = { hostname: 'TEST-LAPTOP', kind: 'workstation', os: 'macOS', location: 'Desk', cpuCores: 8, memoryGb: 16 };
+  const report = (token: string, machineId: string) => call('/api/ingest/telemetry', token, { samples: [sampleFor(machineId)] });
+
+  it('gives a machine its own token, which works for that machine only', async () => {
+    const enrolled = EnrolResponseSchema.parse(await (await call('/api/agents/enrol', TEST_SEED.agentTokens.enrolment, details)).json());
+    expect((await report(enrolled.token, enrolled.machineId)).status).toBe(200);
+    expect((await report(enrolled.token, acmeMachine)).status).toBe(403);
+    expect((await app.get(`/api/machines/${enrolled.machineId}`, acmeCookie)).status).toBe(200);
+
+    const again = EnrolResponseSchema.parse(await (await call('/api/agents/enrol', TEST_SEED.agentTokens.enrolment, details)).json());
+    expect(again.machineId).toBe(enrolled.machineId);
+    expect((await report(again.token, again.machineId)).status).toBe(200);
+  });
+
+  it('keeps the powers of each kind of token apart', async () => {
+    expect((await report(TEST_SEED.agentTokens.enrolment, acmeMachine)).status).toBe(403);
+    expect((await call('/api/agents/enrol', TEST_SEED.agentTokens.acme, details)).status).toBe(403);
+    expect((await call('/api/agents/enrol', TEST_SEED.agentTokens.enrolment, { ...details, hostname: '<script>' })).status).toBe(400);
+  });
+});
+
 describe('reads', () => {
   it('returns the whole fleet of the signed-in organisation and nothing else', async () => {
     const [ours, theirs] = await Promise.all(
       [acmeCookie, globexCookie].map(async (cookie) => FleetSnapshotSchema.parse(await (await app.get('/api/fleet/snapshot', cookie)).json())),
     );
-    expect([ours!.machines.length, theirs!.machines.length]).toEqual([700, 300]);
+    // One more than the seed: the machine enrolled above.
+    expect([ours!.machines.length, theirs!.machines.length]).toEqual([701, 300]);
     const ids = new Set(ours!.machines.map((state) => state.machine.id));
     expect(theirs!.machines.some((state) => ids.has(state.machine.id))).toBe(false);
     expect(ours!.openAlerts.map((alert) => alert.id)).toEqual([stableUuid('a3')]);
     expect(ours!.cursor).toBe('0-0');
+  });
+
+  it('answers a whole day from rollups', async () => {
+    const day = MachineHistorySchema.parse(await (await app.get(`/api/machines/${acmeMachine}/history?range=24h`, acmeCookie)).json());
+    expect(day.points.length).toBeGreaterThan(135);
+    expect(Date.parse(day.points[0]!.at)).toBeLessThan(Date.now() - 22 * 3_600_000);
   });
 
   it('returns machine and fleet history in buckets', async () => {
@@ -72,7 +125,8 @@ describe('reads', () => {
     const fleet = FleetHistorySchema.parse(await (await app.get('/api/fleet/history?range=15m', acmeCookie)).json());
     expect(machine.points.length).toBeGreaterThan(110);
     expect(machine.points.every((point) => point.cpuMax >= point.cpuAvg)).toBe(true);
-    expect(fleet.points.every((point) => point.samples % 700 === 0)).toBe(true);
+    // Some buckets hold only the machine enrolled above, because the seeded samples are 30 seconds apart.
+    expect(fleet.points.filter((point) => point.samples >= 700).length).toBeGreaterThan(25);
   });
 
   it('pages through alerts without repeating any', async () => {

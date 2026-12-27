@@ -1,7 +1,7 @@
 // Concept: the real-time gateway. Each organisation is a room. Events are collected for 250 ms, reduced to the
 // latest reading per machine, serialised once and written to every browser in the room.
 import type { StreamMessage } from '@pulse/contracts';
-import { TUNING, whenReady, type Logger, type MetricsRegistry, type Redis, type RedisKeys } from '@pulse/platform';
+import { TUNING, whenReady, withBatchSpans, type Logger, type MetricsRegistry, type Redis, type RedisKeys } from '@pulse/platform';
 import { coalesce, compareIds, readReplay, type LiveEntry } from './replay.ts';
 import { Subscriber } from './subscriber.ts';
 
@@ -101,12 +101,14 @@ export class LiveGateway {
     for (const room of this.#rooms.values()) {
       const last = room.pending.at(-1);
       if (!last) continue;
-      const frame = this.#frame(room.pending, last.id);
+      const entries = room.pending;
       room.pending = [];
+      const frame = this.#frame(entries, last.id);
       for (const member of room.members) {
         if (member.held) member.held.push(frame);
         else this.#send(room, member, frame);
       }
+      void withBatchSpans('send to browsers', entries.map((entry) => entry.event.traceparent), { 'pulse.browsers': room.members.size }, async () => {});
     }
   }
 

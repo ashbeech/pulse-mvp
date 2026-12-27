@@ -2,11 +2,12 @@
 // It holds no request logic, so tests never need this file.
 import { createDatabase } from '@pulse/database';
 import {
-  createLogger, createRedis, MetricsRegistry, DatabaseEnvSchema, InternalEnvSchema, loadConfig, onShutdown, RedisEnvSchema, SessionEnvSchema, TUNING,
+  createLogger, createRedis, MetricsRegistry, DatabaseEnvSchema, InternalEnvSchema, loadConfig, onShutdown, RedisEnvSchema, SessionEnvSchema, startTracing, TUNING,
 } from '@pulse/platform';
 import { buildApp } from './app.ts';
 
 const logger = createLogger('api');
+const stopTracing = startTracing('api');
 const config = loadConfig(
   DatabaseEnvSchema.extend(RedisEnvSchema.shape).extend(SessionEnvSchema.shape).extend(InternalEnvSchema.shape),
 );
@@ -35,6 +36,6 @@ onShutdown(logger, async () => {
   await app.close();
   redis.disconnect();
   subscriberRedis.disconnect();
-  await Promise.all([database.close(), reporting.close()]);
+  await Promise.all([database.close(), reporting.close(), stopTracing()]);
 });
 await app.listen({ host: '0.0.0.0', port: 3_000 });

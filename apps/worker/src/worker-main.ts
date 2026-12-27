@@ -1,10 +1,10 @@
 // Concept: competing consumer groups. The alerts group and the fanout group each receive every event,
 // and each keeps its own position, so a slow one does not hold back the other.
 import { sql } from 'drizzle-orm';
-import { createDatabase } from '@pulse/database';
+import { createDatabase, rollUpSamples } from '@pulse/database';
 import {
   createLogger, createRedis, DatabaseEnvSchema, InternalEnvSchema, loadConfig, MetricsRegistry, onShutdown,
-  RedisEnvSchema, redisKeys, runLoop, startInternalServer, TUNING, whenReady,
+  RedisEnvSchema, redisKeys, runLoop, startInternalServer, startTracing, TUNING, whenReady,
 } from '@pulse/platform';
 import { createAlertConsumer } from './consumers/alerts.ts';
 import { Consumer } from './consumers/consumer.ts';
@@ -13,6 +13,7 @@ import { sweepOffline } from './sweeps/offline.ts';
 import { sweepRetention } from './sweeps/retention.ts';
 
 const logger = createLogger('worker');
+const stopTracing = startTracing('worker');
 const config = loadConfig(DatabaseEnvSchema.extend(RedisEnvSchema.shape).extend(InternalEnvSchema.shape));
 const database = createDatabase({
   url: config.DATABASE_URL,
@@ -52,8 +53,14 @@ const loops = [
     return TUNING.offline.sweepEveryMs;
   }),
   runLoop('retention sweep', stop.signal, logger, async () => {
-    metrics.increment('sweep.deleted', await sweepRetention(db));
+    const { dropped, deleted } = await sweepRetention(db);
+    if (dropped.length > 0) logger.info({ dropped }, 'expired partitions dropped');
+    metrics.increment('sweep.deleted', deleted);
     return TUNING.retention.sweepEveryMs;
+  }),
+  runLoop('rollup', stop.signal, logger, async () => {
+    metrics.increment('rollup.rows', await rollUpSamples(db));
+    return TUNING.rollup.everyMs;
   }),
 ];
 const server = startInternalServer(config.INTERNAL_PORT, config.INTERNAL_TOKEN, {
@@ -64,6 +71,6 @@ onShutdown(logger, async () => {
   for (const connection of [alertReader, fanoutReader, commands]) connection.disconnect();
   server.close();
   await Promise.race([Promise.all(loops), new Promise((resolve) => setTimeout(resolve, 2_000))]);
-  await database.close();
+  await Promise.all([database.close(), stopTracing()]);
 });
 logger.info('worker started');

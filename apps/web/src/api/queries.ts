@@ -5,7 +5,7 @@ import { z } from 'zod';
 import {
   AlertPageSchema, CurrentUserSchema, FleetHistorySchema, FleetSnapshotSchema, MachineHistorySchema,
   LabRunSchema, LabStateSchema,
-  type ControllableService, type HistoryRange, type LabPoint, type LoginRequest, type StartScenario,
+  type ControllableService, type CurrentUser, type HistoryRange, type LabPoint, type LoginRequest, type StartScenario,
 } from '@pulse/contracts';
 import { isUnauthenticated, request, RequestError } from './client.ts';
 
@@ -40,11 +40,22 @@ export function useLogin() {
   });
 }
 
-/** Clears every cached response, so nothing from one account is visible to the next. */
-export function signOutLocally(): void {
-  queryClient.clear();
-  queryClient.setQueryData(['me'], null);
+/** Everything cached belongs to the old organisation, so it is thrown away before the new one loads. */
+export const useSwitchOrganisation = () =>
+  useMutation({
+    mutationFn: (organisationId: string) => request(CurrentUserSchema, '/api/auth/switch', { method: 'POST', body: { organisationId } }),
+    onSuccess: replaceUser,
+  });
+
+/**
+ * Removes every cached response, so nothing from one account or organisation is visible to the next.
+ * The `me` entry is updated in place, because the app is watching it to decide which page to show.
+ */
+function replaceUser(user: CurrentUser | null): void {
+  queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== 'me' });
+  queryClient.setQueryData(['me'], user);
 }
+export const signOutLocally = () => replaceUser(null);
 
 export const useLogout = () =>
   useMutation({

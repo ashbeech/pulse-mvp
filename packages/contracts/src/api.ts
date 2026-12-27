@@ -13,15 +13,37 @@ export const LoginRequestSchema = z.strictObject({
 });
 export type LoginRequest = z.infer<typeof LoginRequestSchema>;
 
+const OrganisationSchema = z.strictObject({ id: z.uuid(), name: z.string() });
+
+export const SwitchOrganisationSchema = z.strictObject({ organisationId: z.uuid() });
+
 export const CurrentUserSchema = z.strictObject({
   id: z.uuid(),
   email: z.email(),
   role: RoleSchema,
   /** Operators may use the Engineering Lab, which acts on infrastructure shared by every tenant. */
   isOperator: z.boolean(),
-  organisation: z.strictObject({ id: z.uuid(), name: z.string() }),
+  /** The organisation this session is working in. */
+  organisation: OrganisationSchema,
+  /** Every organisation the user belongs to. */
+  organisations: z.array(OrganisationSchema),
 });
 export type CurrentUser = z.infer<typeof CurrentUserSchema>;
+
+/** Sent once by a new agent, with an enrolment token. */
+export const EnrolRequestSchema = z.strictObject({
+  hostname: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9.-]{0,62}$/),
+  kind: z.enum(['workstation', 'vdi']),
+  os: z.string().min(1).max(80),
+  location: z.string().min(1).max(80),
+  cpuCores: z.int().min(1).max(1_024),
+  memoryGb: z.int().min(1).max(65_536),
+});
+export type EnrolRequest = z.infer<typeof EnrolRequestSchema>;
+
+/** The token is shown only here. The server keeps a hash. */
+export const EnrolResponseSchema = z.strictObject({ machineId: z.uuid(), token: z.string() });
+export type EnrolResponse = z.infer<typeof EnrolResponseSchema>;
 
 export const ConnectionStatusSchema = z.enum(['online', 'offline']);
 export type ConnectionStatus = z.infer<typeof ConnectionStatusSchema>;
@@ -54,8 +76,8 @@ export const FleetSnapshotSchema = z.strictObject({
 });
 export type FleetSnapshot = z.infer<typeof FleetSnapshotSchema>;
 
-/** Never longer than the raw retention period in `TUNING.retention`. */
-export const HistoryRangeSchema = z.enum(['15m', '1h', '2h']);
+/** The shortest range reads raw samples. The others read one-minute rollups. */
+export const HistoryRangeSchema = z.enum(['15m', '1h', '2h', '24h']);
 export type HistoryRange = z.infer<typeof HistoryRangeSchema>;
 
 export const HistoryPointSchema = z.strictObject({

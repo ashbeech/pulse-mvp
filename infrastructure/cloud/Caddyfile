@@ -1,0 +1,9 @@
+# Gets and renews the TLS certificate, then passes requests to Nginx.
+{$PULSE_DOMAIN} {
+	# The Lab does not run here. Answer clearly instead of with a gateway error.
+	respond /lab-api/* 404
+	reverse_proxy nginx:80 {
+		# Send each live event at once.
+		flush_interval -1
+	}
+}

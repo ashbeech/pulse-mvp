@@ -45,6 +45,11 @@ export class LiveClient {
     void this.#resync();
   }
 
+  /** Starts again from a fresh snapshot, for example when a new machine appears. */
+  reload(): void {
+    void this.#resync();
+  }
+
   stop(): void {
     this.#stopped = true;
     this.#closeStream();

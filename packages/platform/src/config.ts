@@ -10,7 +10,10 @@ export const TUNING = {
     memory: { openAbove: 92, closeBelow: 85 },
   },
   offline: { afterMs: 15_000, sweepEveryMs: 5_000 },
-  retention: { rawMs: 2 * 60 * 60 * 1_000, sweepEveryMs: 60_000 },
+  retention: { rawMs: 2 * 60 * 60 * 1_000, rollupMs: 25 * 60 * 60 * 1_000, sweepEveryMs: 60_000 },
+  partitions: { minutes: 15, aheadMs: 2 * 60 * 60 * 1_000 },
+  /** Recent minutes are calculated again each time, so readings up to three minutes late are still counted. */
+  rollup: { everyMs: 20_000, recalculateMinutes: 3 },
   outbox: { batchSize: 500, idleMs: 100 },
   streams: {
     /** About ten minutes of normal load. Redis may trim entries that a stopped worker has not read yet. */
@@ -58,6 +61,7 @@ export const SeedEnvSchema = z.object({
   DEMO_PASSWORD: z.string().min(8),
   ACME_AGENT_TOKEN: z.string().min(24),
   GLOBEX_AGENT_TOKEN: z.string().min(24),
+  ACME_ENROLMENT_TOKEN: z.string().min(24),
 });
 
 /** Names every bad variable but never prints a value, because some of them are secrets. */

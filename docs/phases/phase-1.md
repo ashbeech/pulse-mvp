@@ -23,7 +23,7 @@
 
 - Node 26 runs the TypeScript files directly, so there is no build step. Enums and other syntax that needs compiling are not allowed.
 - Sequences start from the clock in milliseconds, so a restarted agent never goes backwards. A machine whose clock moves back would have its samples treated as stale until the clock catches up.
-- Raw history is kept for two hours. Production would keep one-minute rollups for longer.
+- Raw history is kept for two hours. Phase 7 adds one-minute rollups for longer ranges.
 - The seeded history is generated. Live data starts in Phase 2.
 
 ## How it was checked

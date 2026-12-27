@@ -31,6 +31,8 @@ const envelope = {
   /** Telemetry: the sample's sequence. Other events: the machine's last sequence when the event happened. */
   sequence: z.int().nonnegative(),
   occurredAt: z.iso.datetime(),
+  /** Continues a trace across the outbox and the stream. Present only on the few batches that are traced. */
+  traceparent: z.string().regex(/^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$/).optional(),
 };
 
 export const PulseEventSchema = z.discriminatedUnion('type', [

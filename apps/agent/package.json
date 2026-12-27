@@ -1,0 +1,10 @@
+{
+  "name": "@pulse/agent",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@pulse/contracts": "workspace:*",
+    "@pulse/platform": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}

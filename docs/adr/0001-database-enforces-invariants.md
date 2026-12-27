@@ -6,10 +6,10 @@
 
 **Decision.** Postgres holds the rules that must never break:
 
-- The primary key on machine and sequence stores each sample once.
+- The primary key on machine, sequence and time stores a retried sample once. Time is included because the table is [partitioned](0008-partitions-and-rollups.md) by it.
 - A foreign key on organisation and machine together stops a sample being filed under the wrong tenant.
 - A partial unique index allows one open alert per machine and rule.
 
-**Trade-offs.** Every insert pays for the key checks. Moving to partitioned tables later needs care, because a unique key must include the partition column.
+**Trade-offs.** Every insert pays for the key checks. The checks also slow down a bulk load, so a large migration adds them after copying the rows.
 
 **Alternatives.** Checking in Redis is faster, but Redis can lose data here. Row-level security would add a second tenant barrier for reads and is the production next step.

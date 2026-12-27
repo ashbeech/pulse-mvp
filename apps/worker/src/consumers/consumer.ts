@@ -1,7 +1,7 @@
 // Concept: a consumer group reader. Redis remembers the last entry given to the group and every entry
 // not yet acknowledged, so a restarted worker continues where it stopped and loses nothing.
 import { PulseEventSchema, type PulseEvent } from '@pulse/contracts';
-import { TUNING, type Logger, type MetricsRegistry, type Redis, type RedisKeys } from '@pulse/platform';
+import { TUNING, withBatchSpans, type Logger, type MetricsRegistry, type Redis, type RedisKeys } from '@pulse/platform';
 
 export type StreamEntry = { id: string; event: PulseEvent };
 type RawEntry = [id: string, fields: string[] | null];
@@ -110,7 +110,7 @@ export class Consumer {
       else await this.#deadLetter(id, fields, 'invalid event');
     }
     try {
-      await handle(valid);
+      await withBatchSpans(`consume: ${group}`, valid.map((entry) => entry.event.traceparent), { 'pulse.events': valid.length }, () => handle(valid));
       await this.#acknowledge(valid.map((entry) => entry.id));
     } catch {
       // Either the database is down, and everything must wait, or one event is bad and must not block the rest.

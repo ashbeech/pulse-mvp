@@ -6,7 +6,7 @@ import { alerts, machineLatest, outboxEvents, telemetrySamples } from '@pulse/da
 import type { PulseEvent, TelemetrySample } from '@pulse/contracts';
 import { MetricsRegistry, type Redis } from '@pulse/platform';
 import {
-  Consumer, consumerLag, createAlertConsumer, createFanout, outboxStatus, relayOnce, sweepOffline, sweepRetention, type StreamEntry,
+  Consumer, consumerLag, createAlertConsumer, createFanout, outboxStatus, relayOnce, deleteInBatches, sweepOffline, type StreamEntry,
 } from '@pulse/worker';
 import { openTestDatabase } from './test-database.ts';
 import { acme, freshMachine, globex, sampleFor, silentLogger, telemetryEvent, testRedis } from './helpers.ts';
@@ -227,13 +227,14 @@ describe('sweeps', () => {
     expect(row?.event).toMatchObject({ type: 'machine.offline', machineId: silent, sequence: (await status(silent)).sequence });
   });
 
-  it('deletes expired samples in batches and keeps the rest', async () => {
+  it('deletes expired samples with an unusual time in batches, and keeps the rest', async () => {
     const machineId = freshMachine();
     const rows = Array.from({ length: 25 }, (_, i) => ({
-      ...sampleFor(machineId, { sequence: i + 1 }), organisationId: acme.id, measuredAt: new Date(), receivedAt: new Date(Date.now() - 3 * 3_600_000),
+      ...sampleFor(machineId, { sequence: i + 1 }), organisationId: acme.id, measuredAt: new Date('2019-01-01T00:00:00Z'),
+      receivedAt: new Date(Date.now() - 3 * 3_600_000),
     }));
     await db.insert(telemetrySamples).values(rows);
-    expect(await sweepRetention(db, 2.5 * 3_600_000, 10)).toBe(25);
+    expect(await deleteInBatches(db, 'telemetry_samples_default', 'received_at', 2.5 * 3_600_000, 10)).toBe(25);
     expect(await db.$count(telemetrySamples, and(eq(telemetrySamples.machineId, machineId)))).toBeGreaterThan(200);
   });
 });

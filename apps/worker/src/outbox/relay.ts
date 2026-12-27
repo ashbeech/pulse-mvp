@@ -2,7 +2,7 @@
 // then deleted in one transaction. A crash after publishing sends them again, so delivery is at least once.
 import { inArray, sql } from 'drizzle-orm';
 import { outboxEvents, type Database } from '@pulse/database';
-import { TUNING, type Redis, type RedisKeys } from '@pulse/platform';
+import { TUNING, withBatchSpans, type Redis, type RedisKeys } from '@pulse/platform';
 
 /** Publishes one batch and returns its size. If Redis fails, the transaction rolls back and the rows stay. */
 export function relayOnce(db: Database, redis: Redis, keys: RedisKeys): Promise<number> {
@@ -20,7 +20,7 @@ export function relayOnce(db: Database, redis: Redis, keys: RedisKeys): Promise<
     for (const { event } of rows) {
       pipeline.xadd(keys.events, 'MAXLEN', '~', TUNING.streams.eventsMaxLength, '*', 'event', JSON.stringify(event));
     }
-    const replies = await pipeline.exec();
+    const replies = await withBatchSpans('publish to stream', rows.map((row) => row.event.traceparent), { 'pulse.events': rows.length }, () => pipeline.exec());
     const failure = replies?.find(([error]) => error)?.[0];
     if (!replies || failure) throw failure ?? new Error('Redis pipeline was discarded');
 

@@ -36,5 +36,9 @@ Follow one reading from a machine to a pixel, then use the table to jump to any 
 | Load shedding | [`admission.ts`](../apps/api/src/middleware/admission.ts) | Refuse less important work early |
 | Bulkhead | [`history.service.ts`](../apps/api/src/services/history.service.ts) | Reports cannot take the connections that ingest needs |
 | Merged percentiles | [`metrics.ts`](../packages/platform/src/metrics.ts) | Add the buckets, then calculate p95 |
+| Time partitions | [`partitions.ts`](../packages/database/src/partitions.ts) | Drop a whole partition instead of deleting a million rows |
+| Downsampling | [`rollups.ts`](../packages/database/src/rollups.ts) | Keep the maximum, or short spikes disappear |
+| Trace propagation | [`tracing.ts`](../packages/platform/src/tracing.ts) | The trace id travels inside the event |
+| Per-machine credentials | [`agents.ts`](../apps/api/src/routes/agents.ts) | One stolen laptop can be cut off alone |
 | Virtualisation | [`FleetTable.tsx`](../apps/web/src/features/fleet/FleetTable.tsx) | 700 machines, but only the visible rows exist |
 | Least privilege | [`docker-proxy.conf`](../infrastructure/nginx/docker-proxy.conf) | Three Docker calls are allowed and everything else is refused |

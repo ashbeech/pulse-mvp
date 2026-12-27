@@ -6,3 +6,5 @@ node_modules
 docs
 *.md
 .DS_Store
+.pulse-agent.json
+test-results

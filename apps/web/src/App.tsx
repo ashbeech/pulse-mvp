@@ -1,7 +1,7 @@
 // Concept: the authentication gate. Nothing that reads fleet data mounts until there is a user,
 // and the live connection belongs to the signed-in shell, so signing out closes it.
 import type { CurrentUser } from '@pulse/contracts';
-import { useCurrentUser, useLogout } from './api/queries.ts';
+import { useCurrentUser, useLogout, useSwitchOrganisation } from './api/queries.ts';
 import { AlertsPage } from './features/alerts/AlertsPage.tsx';
 import { LabPage } from './features/lab/LabPage.tsx';
 import { LoginPage } from './features/auth/LoginPage.tsx';
@@ -10,7 +10,7 @@ import { MachinePage } from './features/machine/MachinePage.tsx';
 import { useLiveFeed } from './live/use-live-feed.ts';
 import { Brand } from './ui/Brand.tsx';
 import { ConnectionPill, DegradedBanner } from './ui/ConnectionStatus.tsx';
-import { linkTo, usePath } from './ui/router.ts';
+import { linkTo, navigate, usePath } from './ui/router.ts';
 
 export function App() {
   const user = useCurrentUser();
@@ -30,7 +30,8 @@ export function App() {
 }
 
 function Shell({ user }: { user: CurrentUser }) {
-  useLiveFeed(user.id);
+  useLiveFeed(`${user.id}:${user.organisation.id}`);
+  const switchOrganisation = useSwitchOrganisation();
   const path = usePath();
   const logout = useLogout();
   const pages = [{ path: '/', label: 'Fleet' }, { path: '/alerts', label: 'Alerts' }, ...(user.isOperator ? [{ path: '/lab', label: 'Engineering Lab' }] : [])];
@@ -45,7 +46,12 @@ function Shell({ user }: { user: CurrentUser }) {
         </nav>
         <ConnectionPill />
         <span className="account">
-          <strong>{user.organisation.name}</strong>
+          {user.organisations.length > 1 ? (
+            <select aria-label="Organisation" value={user.organisation.id} disabled={switchOrganisation.isPending}
+              onChange={(event) => switchOrganisation.mutate(event.target.value, { onSuccess: () => navigate('/') })}>
+              {user.organisations.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+          ) : <strong>{user.organisation.name}</strong>}
           <span className="muted">{user.email}</span>
         </span>
         <button type="button" className="text-button" onClick={() => logout.mutate()}>Sign out</button>

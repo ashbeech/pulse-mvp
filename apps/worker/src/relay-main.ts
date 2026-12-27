@@ -3,12 +3,13 @@
 import { createDatabase } from '@pulse/database';
 import {
   createLogger, createRedis, DatabaseEnvSchema, InternalEnvSchema, loadConfig, MetricsRegistry, onShutdown,
-  RedisEnvSchema, redisKeys, runLoop, startInternalServer, TUNING, whenReady,
+  RedisEnvSchema, redisKeys, runLoop, startInternalServer, startTracing, TUNING, whenReady,
 } from '@pulse/platform';
 import { consumerLag } from './consumers/consumer.ts';
 import { outboxStatus, relayOnce } from './outbox/relay.ts';
 
 const logger = createLogger('relay');
+const stopTracing = startTracing('relay');
 const config = loadConfig(DatabaseEnvSchema.extend(RedisEnvSchema.shape).extend(InternalEnvSchema.shape));
 const database = createDatabase({
   url: config.DATABASE_URL,
@@ -40,6 +41,6 @@ onShutdown(logger, async () => {
   redis.disconnect();
   server.close();
   await Promise.race([loop, new Promise((resolve) => setTimeout(resolve, 2_000))]);
-  await database.close();
+  await Promise.all([database.close(), stopTracing()]);
 });
 logger.info('relay started');

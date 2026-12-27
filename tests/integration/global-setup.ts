@@ -9,7 +9,7 @@ export default async function setup(): Promise<void> {
       throw new Error('Postgres is not reachable. Run: docker compose up -d postgres redis', { cause: error });
     },
   );
-  const database = createDatabase({ url: urlFor(TEST_DATABASE), max: 5 });
+  const database = createDatabase({ url: urlFor(TEST_DATABASE), max: 5, statementTimeoutMs: 0 });
   try {
     await runMigrations(database.db);
     await seed(database.db, TEST_SEED);
