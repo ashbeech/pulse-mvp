@@ -48,6 +48,7 @@ The password for all of them is `DEMO_PASSWORD` in `.env`.
 Start with the [walkthrough](docs/00-walkthrough.md).
 
 - [Architecture](docs/01-architecture.md)
+- [Rules for changing the code](AGENTS.md), for people and coding agents
 - [Phase 1: foundations](docs/phases/phase-1.md)
 - [Phase 2: event pipeline](docs/phases/phase-2.md)
 - [Phase 3: live dashboard](docs/phases/phase-3.md)
