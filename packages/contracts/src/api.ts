@@ -105,7 +105,7 @@ export const AlertPageSchema = z.strictObject({
 export type AlertPage = z.infer<typeof AlertPageSchema>;
 
 export const ApiErrorSchema = z.strictObject({
-  error: z.enum(['invalid_request', 'unauthenticated', 'forbidden', 'not_found', 'rate_limited', 'overloaded', 'internal']),
+  error: z.enum(['invalid_request', 'unauthenticated', 'forbidden', 'not_found', 'conflict', 'rate_limited', 'overloaded', 'internal']),
   message: z.string(),
 });
 export type ApiError = z.infer<typeof ApiErrorSchema>;

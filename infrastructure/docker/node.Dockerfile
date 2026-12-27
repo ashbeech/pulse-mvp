@@ -11,9 +11,11 @@ COPY packages/database/package.json packages/database/
 COPY apps/api/package.json apps/api/
 COPY apps/worker/package.json apps/worker/
 COPY apps/simulator/package.json apps/simulator/
+COPY apps/lab/package.json apps/lab/
 RUN pnpm install --frozen-lockfile --prod --filter '!@pulse/web' --filter '!@pulse/tests'
 COPY packages packages
 COPY apps/api apps/api
 COPY apps/worker apps/worker
 COPY apps/simulator apps/simulator
+COPY apps/lab apps/lab
 USER node

@@ -16,10 +16,15 @@ export type DatabaseOptions = {
   onError?: (error: Error) => void;
   /** Called once per statement, for the query counter. */
   onQuery?: () => void;
+  /** Keeps each query on one CPU core, so a few slow reports cannot take over the database server. */
+  singleCore?: boolean;
 };
 
-export function createDatabase({ url, max = 10, onError = () => {}, onQuery = () => {} }: DatabaseOptions): DatabaseClient {
-  const pool = new pg.Pool({ connectionString: url, max, connectionTimeoutMillis: 5_000, statement_timeout: 30_000 });
+export function createDatabase({ url, max = 10, onError = () => {}, onQuery = () => {}, singleCore = false }: DatabaseOptions): DatabaseClient {
+  const pool = new pg.Pool({
+    connectionString: url, max, connectionTimeoutMillis: 5_000, statement_timeout: 15_000,
+    ...(singleCore ? { options: '-c max_parallel_workers_per_gather=0' } : {}),
+  });
   pool.on('error', onError);
   return { db: drizzle(pool, { schema, logger: { logQuery: onQuery } }), pool, close: () => pool.end() };
 }

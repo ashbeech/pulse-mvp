@@ -9,11 +9,16 @@ const STALE_AFTER_MS = 8_000;
 export function ConnectionPill() {
   const connection = useLiveStore((state) => state.connection);
   const freshness = useLiveStore((state) => state.freshnessMs);
+  const updatedAt = useLiveStore((state) => state.updatedAt);
+  const now = useNow();
+  // Updates arrive several times a second. Once they stop, the delay is the age of the last one.
+  const silence = updatedAt ? now - updatedAt : 0;
+  const behind = freshness === null ? null : silence > 1_500 ? freshness + silence : freshness;
   return (
     <span className={`connection connection-${connection}`} role="status">
       <span className="connection-dot" aria-hidden="true" />
       {LABELS[connection]}
-      {connection === 'live' && freshness !== null && <span className="muted numeric">{(freshness / 1_000).toFixed(1)}s behind</span>}
+      {connection === 'live' && behind !== null && <span className="muted numeric">{(behind / 1_000).toFixed(1)}s behind</span>}
     </span>
   );
 }

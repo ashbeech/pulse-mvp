@@ -7,6 +7,8 @@ x-node: &node
   restart: unless-stopped
   stop_grace_period: 10s
   mem_limit: 384m
+  # Under pressure these get twice the CPU of the API and the load generator, so live data keeps moving.
+  cpu_shares: 2048
   healthcheck: &health
     test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9000/internal/health"]
     interval: 5s
@@ -34,6 +36,7 @@ services:
       timeout: 3s
       retries: 30
     mem_limit: 1g
+    cpu_shares: 2048
 
   redis:
     image: redis:8-alpine
@@ -48,6 +51,7 @@ services:
       timeout: 3s
       retries: 30
     mem_limit: 400m
+    cpu_shares: 2048
 
   migrate:
     build:
@@ -66,6 +70,7 @@ services:
 
   api:
     <<: *node
+    cpu_shares: 1024
     deploy:
       replicas: 3
     command: ["node", "apps/api/src/main.ts"]
@@ -120,6 +125,39 @@ services:
       GLOBEX_AGENT_TOKEN: ${GLOBEX_AGENT_TOKEN}
     depends_on:
       nginx: { condition: service_healthy }
+
+  # The only container with the Docker socket. It allows three calls and shares a private network with the Lab.
+  docker-proxy:
+    image: nginx:1.30-alpine
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./infrastructure/nginx/docker-proxy.conf:/etc/nginx/nginx.conf:ro
+    networks: [docker-control]
+    restart: unless-stopped
+    mem_limit: 32m
+
+  # Local demonstrations only. Never deploy this service or docker-proxy.
+  lab:
+    <<: *node
+    command: ["node", "apps/lab/src/main.ts"]
+    # The load generator shares this machine with the system it tests, so it may not take more than one core.
+    cpus: 1
+    cpu_shares: 512
+    environment:
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN}
+      SESSION_SECRET: ${SESSION_SECRET}
+      DOCKER_PROXY_URL: http://docker-proxy:2375
+      COMPOSE_PROJECT: pulse-mvp
+      TARGET_URL: http://nginx
+      SIMULATOR_URL: http://simulator:9000
+    networks: [default, docker-control]
+    depends_on:
+      docker-proxy: { condition: service_started }
+      nginx: { condition: service_healthy }
+
+networks:
+  docker-control:
+    internal: true
 
 volumes:
   postgres-data:

@@ -1,0 +1,19 @@
+{
+  "name": "@pulse/lab",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/app.ts"
+  },
+  "dependencies": {
+    "@fastify/cookie": "^11.1.6",
+    "@pulse/contracts": "workspace:*",
+    "@pulse/platform": "workspace:*",
+    "autocannon": "^9.0.0",
+    "fastify": "^5.12.10",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/autocannon": "^7.12.7"
+  }
+}

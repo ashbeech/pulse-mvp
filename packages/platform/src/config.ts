@@ -30,7 +30,9 @@ export const TUNING = {
   },
   /** Per API replica. Three replicas see about 111 samples per second each in normal running. */
   ingest: { samplesPerSecond: 400, burstSeconds: 2 },
-  admission: { lagWindowMs: 500, maxLagMs: 50, maxPoolWaiting: 20 },
+  admission: { lagWindowMs: 500, maxLagMs: 100, maxQueriesWaiting: 8 },
+  /** Connections per replica for history queries, kept apart from the ones that ingest and the snapshot use. */
+  reporting: { poolSize: 2 },
   simulator: { maxRetryDelayMs: 5_000 },
 } as const;
 

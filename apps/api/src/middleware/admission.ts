@@ -57,13 +57,18 @@ export type AdmissionOptions = {
   flags: FeatureFlags;
   metrics: MetricsRegistry;
   lagMs: () => number;
-  /** Requests waiting for a database connection. */
-  poolWaiting: () => number;
+  /** History queries waiting for a connection. */
+  queriesWaiting: () => number;
   samplesPerSecond?: number;
 };
 
-export function createAdmission({ flags, metrics, lagMs, poolWaiting, samplesPerSecond = TUNING.ingest.samplesPerSecond }: AdmissionOptions) {
+export function createAdmission({ flags, metrics, lagMs, queriesWaiting, samplesPerSecond = TUNING.ingest.samplesPerSecond }: AdmissionOptions) {
   const bucket = new TokenBucket(samplesPerSecond, samplesPerSecond * TUNING.ingest.burstSeconds);
+  const refuseRead = () => {
+    if (!flags.admission) return;
+    metrics.increment('shed.reads');
+    throw new AppError('overloaded', 'History is paused while the system is under load', 2);
+  };
   return {
     ingest(samples: number): void {
       if (!flags.admission) return;
@@ -72,12 +77,13 @@ export function createAdmission({ flags, metrics, lagMs, poolWaiting, samplesPer
       metrics.increment('shed.ingest');
       throw new AppError('rate_limited', 'This replica is at its ingest limit', Math.ceil(waitMs / 1_000));
     },
-    /** For reads the dashboard can do without for a few seconds. */
+    /** For reads the dashboard can do without for a few seconds. Checked first, because it costs nothing. */
     nonEssential(): void {
-      if (!flags.admission) return;
-      if (lagMs() <= TUNING.admission.maxLagMs && poolWaiting() <= TUNING.admission.maxPoolWaiting) return;
-      metrics.increment('shed.reads');
-      throw new AppError('overloaded', 'History is paused while the system is under load', 2);
+      if (lagMs() > TUNING.admission.maxLagMs) refuseRead();
+    },
+    /** Checked only when the cache has no answer, so cached history is still served while the database is behind. */
+    historyQuery(): void {
+      if (queriesWaiting() > TUNING.admission.maxQueriesWaiting) refuseRead();
     },
   };
 }

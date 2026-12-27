@@ -13,6 +13,8 @@ export type ChartSeries = { name: string; /** A CSS variable, so light and dark 
 export type ChartMarker = { at: number; label: string };
 export type TimeChartProps = {
   title: string;
+  /** The current value, shown large beside the title. */
+  value?: string;
   unit: string;
   series: ChartSeries[];
   max?: number;
@@ -20,6 +22,9 @@ export type TimeChartProps = {
   markers?: ChartMarker[];
   loading?: boolean;
   digits?: number;
+  /** Fixes the time axis, so several charts line up. */
+  from?: number;
+  to?: number;
 };
 
 function useDarkTheme(): boolean {
@@ -33,7 +38,7 @@ function useDarkTheme(): boolean {
   return dark;
 }
 
-export function TimeChart({ title, unit, series, max, height = 180, markers = [], loading = false, digits = 1 }: TimeChartProps) {
+export function TimeChart({ title, value, unit, series, max, height = 180, markers = [], loading = false, digits = 1, from, to }: TimeChartProps) {
   const element = useRef<HTMLDivElement>(null);
   const chart = useRef<EChartsType | null>(null);
   const [showTable, setShowTable] = useState(false);
@@ -62,13 +67,15 @@ export function TimeChart({ title, unit, series, max, height = 180, markers = []
     chart.current.setOption(
       {
         animation: false,
-        grid: { left: 44, right: 14, top: 12, bottom: 24 },
+        grid: { left: unit === '%' ? 44 : 62, right: 14, top: 14, bottom: 24 },
         xAxis: {
-          type: 'time', axisLine: { lineStyle: { color: grid } }, axisTick: { show: false }, splitLine: { show: false },
-          axisLabel: { ...font, hideOverlap: true, formatter: (value: number) => formatClock(value).replace(/:\d\d(?=\D*$)/, '') },
+          type: 'time', ...(from === undefined ? {} : { min: from }), ...(to === undefined ? {} : { max: to }), axisLine: { lineStyle: { color: grid } }, axisTick: { show: false }, splitLine: { show: false },
+          splitNumber: from === undefined ? 6 : 4,
+          // Short windows need seconds. Longer ones read better without them.
+          axisLabel: { ...font, hideOverlap: true, formatter: (value: number) => (from === undefined ? formatClock(value).replace(/:\d\d(?=\D*$)/, '') : formatClock(value)) },
         },
         yAxis: {
-          type: 'value', min: 0, ...(max === undefined ? { splitNumber: 4 } : { max, interval: max / 4 }),
+          type: 'value', min: 0, minInterval: digits === 0 ? 1 : 0, ...(max === undefined ? { splitNumber: 4 } : { max, interval: max / 4 }),
           axisLabel: { ...font, formatter: (value: number) => `${value.toLocaleString()}${unit}` }, splitLine: { lineStyle: { color: grid } },
         },
         tooltip: {
@@ -84,7 +91,7 @@ export function TimeChart({ title, unit, series, max, height = 180, markers = []
             ? {
                 markLine: {
                   silent: true, symbol: 'none', lineStyle: { color: ink, width: 1, type: 'solid', opacity: 0.6 },
-                  label: { ...font, formatter: ({ name }: { name: string }) => name, position: 'insideEndTop', rotate: 0 },
+                  label: { ...font, formatter: ({ name }: { name: string }) => name, position: 'end', distance: 2, rotate: 0 },
                   data: markers.map((marker) => ({ name: marker.label, xAxis: marker.at })),
                 },
               }
@@ -93,12 +100,13 @@ export function TimeChart({ title, unit, series, max, height = 180, markers = []
       },
       { replaceMerge: ['series'] },
     );
-  }, [series, markers, max, unit, digits, dark, showTable]);
+  }, [series, markers, max, unit, digits, from, to, dark, showTable]);
 
   return (
     <section className="card chart-card" aria-label={title}>
       <header className="card-header">
         <h3>{title}</h3>
+        {value !== undefined && <span className="chart-value numeric">{value}</span>}
         {series.length > 1 && (
           <ul className="legend">
             {series.map((item) => (

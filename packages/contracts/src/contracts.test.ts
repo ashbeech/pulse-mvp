@@ -5,8 +5,9 @@ import {
   FleetSnapshotSchema,
   IngestBatchSchema,
   MAX_BATCH_SIZE,
+  ControllableServiceSchema,
   PulseEventSchema,
-  ServiceActionSchema,
+  StartScenarioSchema,
   StreamCursorSchema,
   StreamMessageSchema,
   TelemetrySampleSchema,
@@ -108,9 +109,10 @@ describe('snapshot', () => {
 });
 
 describe('lab commands', () => {
-  it('cannot name a service or action outside the allowlist', () => {
-    expect(ServiceActionSchema.safeParse({ service: 'redis', action: 'stop' }).success).toBe(true);
-    expect(ServiceActionSchema.safeParse({ service: 'postgres', action: 'stop' }).success).toBe(false);
-    expect(ServiceActionSchema.safeParse({ service: 'redis', action: 'remove' }).success).toBe(false);
+  it('cannot name a service or scenario outside the allowlist', () => {
+    expect(ControllableServiceSchema.safeParse('redis').success).toBe(true);
+    expect(ControllableServiceSchema.safeParse('postgres').success).toBe(false);
+    expect(StartScenarioSchema.safeParse({ scenario: 'stop_postgres' }).success).toBe(false);
+    expect(StartScenarioSchema.safeParse({ scenario: 'stop_redis', container: 'anything' }).success).toBe(false);
   });
 });

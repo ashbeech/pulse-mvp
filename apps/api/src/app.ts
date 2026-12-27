@@ -26,6 +26,8 @@ import { createIngestService } from './services/ingest.service.ts';
 
 export type AppOptions = {
   database: DatabaseClient;
+  /** A separate pool for history queries. */
+  reporting: DatabaseClient;
   redis: Redis;
   /** A second connection, because one in subscriber mode is used for nothing else. */
   subscriberRedis: Redis;
@@ -40,7 +42,7 @@ export type AppOptions = {
 };
 
 export function buildApp(options: AppOptions): FastifyInstance {
-  const { database, redis, subscriberRedis, logger, keys = redisKeys(), metrics = new MetricsRegistry() } = options;
+  const { database, reporting, redis, subscriberRedis, logger, keys = redisKeys(), metrics = new MetricsRegistry() } = options;
   const { db } = database;
   const app = Fastify({
     loggerInstance: logger as FastifyBaseLogger,
@@ -56,13 +58,13 @@ export function buildApp(options: AppOptions): FastifyInstance {
   const cache = new JsonCache({ redis, keys, metrics, flags });
   const eventLoop = new EventLoopMonitor();
   const admission = createAdmission({
-    flags, metrics, lagMs: () => eventLoop.lagMs, poolWaiting: () => database.pool.waitingCount,
+    flags, metrics, lagMs: () => eventLoop.lagMs, queriesWaiting: () => reporting.pool.waitingCount,
     ...(options.samplesPerSecond ? { samplesPerSecond: options.samplesPerSecond } : {}),
   });
   const fleet = createFleetService(db, redis, keys, cache);
-  const history = createHistoryService(db, fleet, cache);
+  const history = createHistoryService(reporting.db, fleet, cache, admission);
   metrics.gauge('eventLoop.lagMs', () => eventLoop.lagMs);
-  metrics.gauge('db.poolWaiting', () => database.pool.waitingCount);
+  metrics.gauge('db.busy', () => [database, reporting].reduce((sum, { pool }) => sum + pool.totalCount - pool.idleCount + pool.waitingCount, 0));
   metrics.gauge('process.rssMb', () => Math.round(process.memoryUsage.rss() / 1_048_576));
   app.addHook('onResponse', async (request, reply) => {
     if (!request.url.startsWith('/api/') || request.url.startsWith('/api/stream')) return;

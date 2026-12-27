@@ -28,7 +28,7 @@ describe('admission', () => {
   const setup = (state = { lag: 0, waiting: 0 }) => {
     const flags = { cache: true, coalescing: true, admission: true };
     const metrics = new MetricsRegistry();
-    return { state, flags, metrics, admission: createAdmission({ flags, metrics, lagMs: () => state.lag, poolWaiting: () => state.waiting, samplesPerSecond: 100 }) };
+    return { state, flags, metrics, admission: createAdmission({ flags, metrics, lagMs: () => state.lag, queriesWaiting: () => state.waiting, samplesPerSecond: 100 }) };
   };
 
   it('sheds non-essential reads when the event loop or the database pool is behind', () => {
@@ -37,7 +37,8 @@ describe('admission', () => {
     state.lag = 500;
     expect(() => admission.nonEssential()).toThrow(expect.objectContaining({ code: 'overloaded', retryAfterSeconds: 2 }));
     Object.assign(state, { lag: 0, waiting: 100 });
-    expect(() => admission.nonEssential()).toThrow();
+    expect(() => admission.nonEssential()).not.toThrow();
+    expect(() => admission.historyQuery()).toThrow();
     expect(metrics.snapshot().counters['shed.reads']).toBe(2);
   });
 

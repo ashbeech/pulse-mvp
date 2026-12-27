@@ -140,3 +140,33 @@ input, select { background: var(--surface); border: 1px solid var(--border); bor
   .fleet-page, .shell:has(.banner) .fleet-page { height: auto; }
   .fleet-table { height: 70dvh; flex: none; }
 }
+
+.button { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 5px 12px; font-weight: 500; white-space: nowrap; }
+.button:hover:not(:disabled) { background: var(--surface-hover); }
+.button-start { background: #2370cd; border-color: #2370cd; color: #fff; }
+.button-start:hover:not(:disabled) { background: #1b64be; }
+.lab-page { max-width: 1680px; }
+.lab-layout { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 14px; align-items: start; }
+.lab-side, .lab-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.scenario-group { padding: 12px 14px 8px; margin: 0; }
+.scenario { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 14px; border-top: 1px solid var(--grid); }
+.scenario-actions { display: flex; flex-direction: column; gap: 6px; }
+.containers { display: flex; flex-wrap: wrap; gap: 4px 14px; list-style: none; font: 12px var(--mono); color: var(--text-secondary); }
+.containers li { display: flex; align-items: center; gap: 6px; }
+.containers .is-stopped { color: var(--text); font-weight: 500; }
+.container-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--good); }
+.is-stopped .container-dot { background: none; border: 2px solid var(--critical); }
+.runs { list-style: none; margin: 0; padding: 0; }
+.runs li { display: grid; grid-template-columns: 22px 70px 190px 1fr; gap: 12px; padding: 8px 14px; border-top: 1px solid var(--grid); }
+.lab-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 14px; }
+.lab-charts .card-header { row-gap: 2px; }
+.lab-charts .chart-card { display: flex; flex-direction: column; justify-content: space-between; }
+.lab-charts .legend { order: 1; width: 100%; }
+.run-number { display: grid; place-items: center; height: 20px; border-radius: 4px; background: var(--grid); font-size: 12px; font-weight: 500; }
+.chart-value { font-weight: 600; }
+@media (max-width: 1080px) {
+  .lab-layout { grid-template-columns: 1fr; }
+  .lab-charts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
+  .runs li { grid-template-columns: 22px 1fr; gap: 2px 10px; }
+  .runs li > :nth-child(n + 3) { grid-column: 2; }
+}

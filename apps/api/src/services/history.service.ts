@@ -4,7 +4,8 @@ import type { FleetHistory, HistoryRange, MachineHistory } from '@pulse/contract
 import type { Database } from '@pulse/database';
 import type { JsonCache } from '../cache/cache-aside.ts';
 import { cacheEntries } from '../cache/keys.ts';
-import { readHistory } from '../repositories/fleet.repo.ts';
+import type { Admission } from '../middleware/admission.ts';
+import { readHistory, type HistoryQuery } from '../repositories/fleet.repo.ts';
 import type { FleetService } from './fleet.service.ts';
 
 const RANGES: Record<HistoryRange, { rangeSeconds: number; bucketSeconds: number }> = {
@@ -13,7 +14,15 @@ const RANGES: Record<HistoryRange, { rangeSeconds: number; bucketSeconds: number
   '2h': { rangeSeconds: 7_200, bucketSeconds: 60 },
 };
 
-export function createHistoryService(db: Database, fleet: FleetService, cache: JsonCache) {
+/**
+ * `reporting` is a separate, small connection pool. Slow reports queue behind each other there
+ * and can never take the connections that ingest needs. This is the bulkhead pattern.
+ */
+export function createHistoryService(reporting: Database, fleet: FleetService, cache: JsonCache, admission: Admission) {
+  const query = (input: HistoryQuery) => {
+    admission.historyQuery();
+    return readHistory(reporting, input);
+  };
   const service = {
     machineJson: (organisationId: string, machineId: string, range: HistoryRange) =>
       cache.json(cacheEntries.machineHistory(organisationId, machineId, range), () => service.forMachine(organisationId, machineId, range)),
@@ -22,11 +31,11 @@ export function createHistoryService(db: Database, fleet: FleetService, cache: J
 
     async forMachine(organisationId: string, machineId: string, range: HistoryRange): Promise<MachineHistory> {
       await fleet.machine(organisationId, machineId);
-      const points = await readHistory(db, { organisationId, machineId, ...RANGES[range] });
+      const points = await query({ organisationId, machineId, ...RANGES[range] });
       return { machineId, range, bucketSeconds: RANGES[range].bucketSeconds, points };
     },
     async forFleet(organisationId: string, range: HistoryRange): Promise<FleetHistory> {
-      const points = await readHistory(db, { organisationId, ...RANGES[range] });
+      const points = await query({ organisationId, ...RANGES[range] });
       return { range, bucketSeconds: RANGES[range].bucketSeconds, points };
     },
   };

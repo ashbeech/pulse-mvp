@@ -4,7 +4,8 @@ import { keepPreviousData, QueryClient, useInfiniteQuery, useMutation, useQuery,
 import { z } from 'zod';
 import {
   AlertPageSchema, CurrentUserSchema, FleetHistorySchema, FleetSnapshotSchema, MachineHistorySchema,
-  type HistoryRange, type LoginRequest,
+  LabRunSchema, LabStateSchema,
+  type ControllableService, type HistoryRange, type LabPoint, type LoginRequest, type StartScenario,
 } from '@pulse/contracts';
 import { isUnauthenticated, request, RequestError } from './client.ts';
 
@@ -62,6 +63,33 @@ export const useMachineHistory = (machineId: string, range: HistoryRange) =>
     queryFn: () => request(MachineHistorySchema, `/api/machines/${machineId}/history?range=${range}`),
     ...historyOptions,
   });
+
+const KEEP_LAB_POINTS = 600;
+
+/** Asks once a second for new points only, and adds them to the ones already here. */
+export function useLabState() {
+  return useQuery({
+    queryKey: ['lab'],
+    queryFn: async ({ client }) => {
+      const held: LabPoint[] = client.getQueryData<{ points: LabPoint[] }>(['lab'])?.points ?? [];
+      const state = await request(LabStateSchema, `/lab-api/state?since=${held.at(-1)?.at ?? 0}`);
+      return { ...state, points: [...held, ...state.points].slice(-KEEP_LAB_POINTS) };
+    },
+    refetchInterval: 1_000,
+    staleTime: 0,
+    retry: false,
+    structuralSharing: false,
+  });
+}
+
+function useLabMutation<T>(mutationFn: (input: T) => Promise<unknown>) {
+  const client = useQueryClient();
+  return useMutation({ mutationFn, onSettled: () => client.invalidateQueries({ queryKey: ['lab'] }) });
+}
+export const useStartScenario = () => useLabMutation((body: StartScenario) => request(LabRunSchema, '/lab-api/scenarios', { method: 'POST', body }));
+export const useStartService = () =>
+  useLabMutation((service: ControllableService) => request(z.unknown(), `/lab-api/services/${service}/start`, { method: 'POST', body: {} }));
+export const useRestoreLab = () => useLabMutation((_: void) => request(z.unknown(), '/lab-api/restore', { method: 'POST', body: {} }));
 
 export function useAlertPages(status: 'open' | 'resolved' | 'all', machineId?: string) {
   return useInfiniteQuery({

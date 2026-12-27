@@ -3,6 +3,7 @@
 import type { CurrentUser } from '@pulse/contracts';
 import { useCurrentUser, useLogout } from './api/queries.ts';
 import { AlertsPage } from './features/alerts/AlertsPage.tsx';
+import { LabPage } from './features/lab/LabPage.tsx';
 import { LoginPage } from './features/auth/LoginPage.tsx';
 import { FleetPage } from './features/fleet/FleetPage.tsx';
 import { MachinePage } from './features/machine/MachinePage.tsx';
@@ -32,7 +33,7 @@ function Shell({ user }: { user: CurrentUser }) {
   useLiveFeed(user.id);
   const path = usePath();
   const logout = useLogout();
-  const pages = [{ path: '/', label: 'Fleet' }, { path: '/alerts', label: 'Alerts' }];
+  const pages = [{ path: '/', label: 'Fleet' }, { path: '/alerts', label: 'Alerts' }, ...(user.isOperator ? [{ path: '/lab', label: 'Engineering Lab' }] : [])];
   return (
     <div className="shell">
       <header className="topbar">
@@ -50,14 +51,16 @@ function Shell({ user }: { user: CurrentUser }) {
         <button type="button" className="text-button" onClick={() => logout.mutate()}>Sign out</button>
       </header>
       <DegradedBanner />
-      <Page path={path} />
+      <Page path={path} user={user} />
     </div>
   );
 }
 
-function Page({ path }: { path: string }) {
+function Page({ path, user }: { path: string; user: CurrentUser }) {
   if (path === '/') return <FleetPage />;
   if (path === '/alerts') return <AlertsPage />;
+  // Hides the page from others. The Lab service itself checks for an operator on every request.
+  if (path === '/lab' && user.isOperator) return <LabPage />;
   const machineId = /^\/machines\/([0-9a-f-]{36})$/.exec(path)?.[1];
   if (machineId) return <MachinePage key={machineId} machineId={machineId} />;
   return <main className="page"><p className="empty">There is no page here. <a {...linkTo('/')}>Go to the fleet</a></p></main>;

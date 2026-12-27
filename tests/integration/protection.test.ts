@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FleetHistorySchema, FleetSnapshotSchema } from '@pulse/contracts';
 import { INTERNAL_TOKEN, startTestApp, type TestApp } from './test-app.ts';
 import { TEST_SEED } from './test-database.ts';
-import { freshMachine, sampleFor } from './helpers.ts';
+import { freshMachine, globexMachine, sampleFor } from './helpers.ts';
 
 let app: TestApp;
 let acme: string;
@@ -66,13 +66,23 @@ describe('admission', () => {
     expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(0);
   });
 
-  it('sheds history but keeps serving the snapshot when the database is saturated', async () => {
+  it('sheds history while reports are queued, but keeps ingest, the snapshot and cached history working', async () => {
     await clearCache();
-    // Takes every connection and adds a queue behind them.
-    const slow = Array.from({ length: 30 }, () => app.database.pool.query('select pg_sleep(0.15)'));
-    const history = await app.get('/api/fleet/history?range=2h', acme);
-    const snapshot = await app.get('/api/fleet/snapshot', acme);
-    expect([history.status, history.headers.get('retry-after'), snapshot.status]).toEqual([503, '2', 200]);
+    expect((await app.get('/api/fleet/history?range=1h', acme)).status).toBe(200);
+    // Takes both reporting connections for half a second and adds a queue behind them.
+    const slow = Array.from({ length: 12 }, () => app.reporting.pool.query('select pg_sleep(0.1)'));
+    const startedAt = Date.now();
+    const [history, cached, snapshot, ingest] = await Promise.all([
+      app.get('/api/fleet/history?range=2h', acme), app.get('/api/fleet/history?range=1h', acme), app.get('/api/fleet/snapshot', acme),
+      fetch(`${app.url}/api/ingest/telemetry`, {
+        method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${TEST_SEED.agentTokens.globex}` },
+        body: JSON.stringify({ samples: [sampleFor(globexMachine)] }),
+      }),
+    ]);
+    expect([history.status, history.headers.get('retry-after')]).toEqual([503, '2']);
+    // 429 is possible here, because an earlier test used up the ingest budget. Either way it did not wait for a report.
+    expect([cached.status, snapshot.status, [200, 429].includes(ingest.status)]).toEqual([200, 200, true]);
+    expect(Date.now() - startedAt).toBeLessThan(500);
     await Promise.all(slow);
     expect((await app.get('/api/fleet/history?range=2h', acme)).status).toBe(200);
   });

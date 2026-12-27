@@ -4,7 +4,8 @@ import { buildApp } from '@pulse/api';
 import type { StreamMessage } from '@pulse/contracts';
 import type { DatabaseClient } from '@pulse/database';
 import { MetricsRegistry } from '@pulse/platform';
-import { openTestDatabase, TEST_SEED } from './test-database.ts';
+import { createDatabase } from '@pulse/database';
+import { openTestDatabase, TEST_DATABASE, TEST_SEED, urlFor } from './test-database.ts';
 import { silentLogger, testRedis } from './helpers.ts';
 
 export const INTERNAL_TOKEN = 'integration-internal-token';
@@ -12,10 +13,13 @@ export const INTERNAL_TOKEN = 'integration-internal-token';
 export async function startTestApp(name: string, options: { samplesPerSecond?: number } = {}) {
   const metrics = new MetricsRegistry();
   const database: DatabaseClient = await openTestDatabase(name, () => metrics.increment('db.queries'));
+  const reporting = createDatabase({
+    url: urlFor(`${TEST_DATABASE}_${name}`), max: 2, singleCore: true, onQuery: () => metrics.increment('db.queries'),
+  });
   const env = await testRedis();
   const subscriberRedis = await env.connect();
   const app = buildApp({
-    database, redis: env.redis, subscriberRedis, keys: env.keys, logger: silentLogger, metrics,
+    database, reporting, redis: env.redis, subscriberRedis, keys: env.keys, logger: silentLogger, metrics,
     sessionSecret: 'integration-test-session-secret-value', secureCookie: false, internalToken: INTERNAL_TOKEN,
     samplesPerSecond: options.samplesPerSecond ?? 100_000,
   });
@@ -29,12 +33,12 @@ export async function startTestApp(name: string, options: { samplesPerSecond?: n
     return response.headers.get('set-cookie')!.split(';')[0]!;
   };
   return {
-    app, url, database, ...env, subscriberRedis, metrics, login,
+    app, url, database, reporting, ...env, subscriberRedis, metrics, login,
     get: (path: string, cookie = '') => fetch(`${url}${path}`, { headers: { cookie } }),
     async stop() {
       await app.close();
       await env.close();
-      await database.close();
+      await Promise.all([database.close(), reporting.close()]);
     },
   };
 }
