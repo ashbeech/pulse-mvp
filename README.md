@@ -11,10 +11,10 @@ You need Docker with Compose, and pnpm 10.
 ```bash
 cp .env.example .env
 docker compose up --build -d
-docker compose logs migrate
+docker compose logs -f migrate
 ```
 
-The last command should end with `seed complete`. The database then holds two organisations, 1,000 machines and two hours of history.
+The last command waits for setup and should end with `seed complete`. The database then holds two organisations, 1,000 machines and two hours of history.
 
 Postgres is on `127.0.0.1:55432` and Redis on `127.0.0.1:56379`. Neither accepts connections from the network.
 
