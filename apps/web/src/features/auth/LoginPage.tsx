@@ -2,7 +2,8 @@
 // so there is no token for this code to store or leak.
 import { useState, type FormEvent } from 'react';
 import { useLogin } from '../../api/queries.ts';
-import { Brand } from '../../ui/Brand.tsx';
+import { PUBLIC_DEMO } from '../../public-demo.ts';
+import { Poster } from '../../ui/Brand.tsx';
 
 const DEMO_ACCOUNTS = ['admin@acme.example', 'viewer@acme.example', 'admin@globex.example', 'viewer@globex.example', 'consultant@pulse.example'];
 
@@ -16,8 +17,9 @@ export function LoginPage() {
   };
   return (
     <main className="login">
+      <Poster />
       <form className="card login-card" onSubmit={submit}>
-        <Brand />
+        <h1>Sign in</h1>
         <label>
           Email
           <input type="email" autoComplete="username" list="demo-accounts" required value={email} onChange={(event) => setEmail(event.target.value)} />
@@ -29,7 +31,7 @@ export function LoginPage() {
         </label>
         {login.error && <p className="form-error" role="alert">{login.error.message}</p>}
         <button type="submit" className="button-primary" disabled={login.isPending}>{login.isPending ? 'Signing in…' : 'Sign in'}</button>
-        <p className="muted small">The demo password is DEMO_PASSWORD in your .env file.</p>
+        <p className="muted small">{PUBLIC_DEMO ? 'Use the demo password you were sent.' : 'The demo password is DEMO_PASSWORD in your .env file.'}</p>
       </form>
     </main>
   );

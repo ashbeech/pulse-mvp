@@ -12,4 +12,4 @@ The Lab adds its own rules. It acts only on `api`, `redis` and `worker` in this 
 
 **Alternatives.** Mounting the socket in the Lab is simpler, but any bug there would give away the machine. A general-purpose socket proxy was considered. Its switches are broader than these three calls and also allow container details, which include environment variables.
 
-This service and its proxy must never be deployed to a shared or public environment.
+This service and its proxy must never be deployed to a shared or public environment. The public demo shows a labelled simulation in the browser instead. A build setting chooses it, so a local failure can never show simulated numbers.

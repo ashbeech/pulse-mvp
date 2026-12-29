@@ -5,6 +5,7 @@
 ## What changes
 
 - The Lab and the Docker proxy do not run. They could control the server.
+- The Lab page shows a simulation instead, labelled "Demo simulated data". It runs in the visitor's browser and sends nothing to the server, so visitors cannot affect each other. See [`simulation.ts`](../apps/web/src/features/lab/simulation.ts).
 - Caddy adds HTTPS, and cookies are marked Secure.
 - Only ports 80 and 443 are public. Postgres and Redis are not published.
 - Every secret is random.

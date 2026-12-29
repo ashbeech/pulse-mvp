@@ -7,6 +7,8 @@ import {
   LabRunSchema, LabStateSchema,
   type ControllableService, type CurrentUser, type HistoryRange, type LabPoint, type LoginRequest, type StartScenario,
 } from '@pulse/contracts';
+import { LabSimulation } from '../features/lab/simulation.ts';
+import { PUBLIC_DEMO } from '../public-demo.ts';
 import { isUnauthenticated, request, RequestError } from './client.ts';
 
 export const queryClient = new QueryClient({
@@ -76,6 +78,8 @@ export const useMachineHistory = (machineId: string, range: HistoryRange) =>
   });
 
 const KEEP_LAB_POINTS = 600;
+/** The public demo has no Lab service, so it runs a labelled simulation in this browser and sends nothing. */
+const simulation = PUBLIC_DEMO ? new LabSimulation() : null;
 
 /** Asks once a second for new points only, and adds them to the ones already here. */
 export function useLabState() {
@@ -83,8 +87,9 @@ export function useLabState() {
     queryKey: ['lab'],
     queryFn: async ({ client }) => {
       const held: LabPoint[] = client.getQueryData<{ points: LabPoint[] }>(['lab'])?.points ?? [];
-      const state = await request(LabStateSchema, `/lab-api/state?since=${held.at(-1)?.at ?? 0}`);
-      return { ...state, points: [...held, ...state.points].slice(-KEEP_LAB_POINTS) };
+      const since = held.at(-1)?.at ?? 0;
+      const state = simulation?.state(since) ?? await request(LabStateSchema, `/lab-api/state?since=${since}`);
+      return { ...state, points: [...held, ...state.points].slice(-KEEP_LAB_POINTS), simulatedDelay: simulation?.delay };
     },
     refetchInterval: 1_000,
     staleTime: 0,
@@ -97,10 +102,13 @@ function useLabMutation<T>(mutationFn: (input: T) => Promise<unknown>) {
   const client = useQueryClient();
   return useMutation({ mutationFn, onSettled: () => client.invalidateQueries({ queryKey: ['lab'] }) });
 }
-export const useStartScenario = () => useLabMutation((body: StartScenario) => request(LabRunSchema, '/lab-api/scenarios', { method: 'POST', body }));
+export const useStartScenario = () => useLabMutation(async (body: StartScenario) =>
+  simulation?.start(body) ?? request(LabRunSchema, '/lab-api/scenarios', { method: 'POST', body }));
 export const useStartService = () =>
-  useLabMutation((service: ControllableService) => request(z.unknown(), `/lab-api/services/${service}/start`, { method: 'POST', body: {} }));
-export const useRestoreLab = () => useLabMutation((_: void) => request(z.unknown(), '/lab-api/restore', { method: 'POST', body: {} }));
+  useLabMutation(async (service: ControllableService) =>
+    simulation ? simulation.startService(service) : request(z.unknown(), `/lab-api/services/${service}/start`, { method: 'POST', body: {} }));
+export const useRestoreLab = () => useLabMutation(async (_: void) =>
+  simulation ? simulation.restore() : request(z.unknown(), '/lab-api/restore', { method: 'POST', body: {} }));
 
 export function useAlertPages(status: 'open' | 'resolved' | 'all', machineId?: string) {
   return useInfiniteQuery({

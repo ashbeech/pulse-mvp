@@ -3,6 +3,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
 import { FLUSH_MS } from '../../live/event-buffer.ts';
+import { PUBLIC_DEMO } from '../../public-demo.ts';
 import { Segmented } from '../../ui/Segmented.tsx';
 
 const CELLS = 300;
@@ -117,7 +118,7 @@ export function RenderPressure() {
       <h2 className="scenario-group">Render pressure</h2>
       <div className="pressure">
         <div className="pressure-controls">
-          <p className="muted small">Synthetic updates in this browser only. Turn batching off to treat each update as a separate message, with its own render.</p>
+          <p className="muted small">Synthetic updates in this browser only. Turn batching off to treat each update as a separate message, with its own render.{PUBLIC_DEMO && ' Unlike the rest of this page, these results are measured, on your computer.'}</p>
           <label>
             <span>Updates per second <strong className="numeric">{rate.toLocaleString()}</strong></span>
             <input type="range" min={0} max={MAX_RATE} step={1_000} value={rate} onChange={(event) => setRate(Number(event.target.value))} />

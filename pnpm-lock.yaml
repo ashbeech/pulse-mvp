@@ -102,12 +102,9 @@ importers:
 
   apps/web:
     dependencies:
-      '@fontsource/ibm-plex-mono':
-        specifier: ^6.0.1
-        version: 6.0.1
-      '@fontsource/ibm-plex-sans':
-        specifier: ^6.0.1
-        version: 6.0.1
+      '@fontsource-variable/host-grotesk':
+        specifier: ^6.0.0
+        version: 6.0.0
       '@pulse/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -737,11 +734,8 @@ packages:
   '@fastify/proxy-addr@5.1.3':
     resolution: {integrity: sha512-ptgIgB+abBNTs5lsKNvFaKMCauPaTOE6ZIjxJr3FxCLehmYQQKYGg4srwwNICR9QQlFrYw59jWAo+i9GalVCaw==}
 
-  '@fontsource/ibm-plex-mono@6.0.1':
-    resolution: {integrity: sha512-toZqdB27XPNgxVFgI9Tb+plJW+bYpppIKFObbFZCG31Vf5RC3e5xvRK1n7vxTTVGf3Z7qfHvFmTZ/GaawWpY5w==}
-
-  '@fontsource/ibm-plex-sans@6.0.1':
-    resolution: {integrity: sha512-wTPzf1m8ZlElMjLSAC3MC7pG/uc08PmPVh7GOzvPD7JnzCbquYXCs+UBBN5eFHd603awNg5doO+W9ketYUh6pQ==}
+  '@fontsource-variable/host-grotesk@6.0.0':
+    resolution: {integrity: sha512-BIO11AJH0lXGrXncMfbYgnuOhUuu64aiYlIEyf7gTbxu7IUvg8guq1WSX+CtT53ytFTkL+JTeEEHWlKC5UdvgQ==}
 
   '@ioredis/commands@2.4.0':
     resolution: {integrity: sha512-fyu7ZM5RvtsYZ3pz4DFlPqSGB3aoVD9ir0vL6/TLtRo8EMuC7f0Z+qGBskDkUL/gJs5fzelxityZAfNNUCrVrQ==}
@@ -2423,9 +2417,7 @@ snapshots:
       '@fastify/forwarded': 3.1.2
       ipaddr.js: 2.5.0
 
-  '@fontsource/ibm-plex-mono@6.0.1': {}
-
-  '@fontsource/ibm-plex-sans@6.0.1': {}
+  '@fontsource-variable/host-grotesk@6.0.0': {}
 
   '@ioredis/commands@2.4.0': {}
 

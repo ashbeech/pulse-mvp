@@ -1,20 +1,27 @@
 // Concept: one chart component for the whole app. ECharts draws to a canvas, so new points do not create DOM nodes.
 // Every chart also has a table view, because a canvas cannot be read by a screen reader.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LineChart } from 'echarts/charts';
-import { GridComponent, MarkLineComponent, TooltipComponent } from 'echarts/components';
+import { GridComponent, MarkLineComponent, MarkPointComponent, TooltipComponent } from 'echarts/components';
 import { init, use, type EChartsType } from 'echarts/core';
 import { CanvasRenderer } from 'echarts/renderers';
 import { formatClock } from './format.ts';
 
-use([LineChart, GridComponent, MarkLineComponent, TooltipComponent, CanvasRenderer]);
+use([LineChart, GridComponent, MarkLineComponent, MarkPointComponent, TooltipComponent, CanvasRenderer]);
 
-export type ChartSeries = { name: string; /** A CSS variable, so light and dark themes each use their own step. */ color: string; points: [number, number][] };
+export type ChartSeries = {
+  name: string;
+  /** A CSS variable, so light and dark tiles each use their own step. */
+  color: string;
+  points: [number, number][];
+  /** Hatches the area below the line. A series on its own always has it. */
+  filled?: boolean;
+};
 export type ChartMarker = { at: number; label: string };
 export type TimeChartProps = {
   title: string;
   /** The current value, shown large beside the title. */
-  value?: string;
+  value?: string | undefined;
   unit: string;
   series: ChartSeries[];
   max?: number;
@@ -25,24 +32,31 @@ export type TimeChartProps = {
   /** Fixes the time axis, so several charts line up. */
   from?: number;
   to?: number;
+  /** Draws it on a dark tile, for the main chart of a page. */
+  ink?: boolean;
 };
 
-function useDarkTheme(): boolean {
-  const query = useMemo(() => window.matchMedia('(prefers-color-scheme: dark)'), []);
-  const [dark, setDark] = useState(query.matches);
-  useEffect(() => {
-    const update = () => setDark(query.matches);
-    query.addEventListener('change', update);
-    return () => query.removeEventListener('change', update);
-  }, [query]);
-  return dark;
+/** Diagonal lines for the area under a line, drawn at twice the size so they stay sharp on a dense screen. */
+function hatch(color: string) {
+  const size = 14;
+  const image = document.createElement('canvas');
+  image.width = image.height = size;
+  const context = image.getContext('2d')!;
+  context.strokeStyle = color;
+  context.lineWidth = 2;
+  // The outer two lines cover the corners, so the tiles join without a seam.
+  for (const shift of [-size, 0, size]) {
+    context.moveTo(shift - 2, size + 2);
+    context.lineTo(shift + size + 2, -2);
+  }
+  context.stroke();
+  return { image, repeat: 'repeat' as const, scaleX: 0.5, scaleY: 0.5 };
 }
 
-export function TimeChart({ title, value, unit, series, max, height = 180, markers = [], loading = false, digits = 1, from, to }: TimeChartProps) {
+export function TimeChart({ title, value, unit, series, max, height = 180, markers = [], loading = false, digits = 1, from, to, ink = false }: TimeChartProps) {
   const element = useRef<HTMLDivElement>(null);
   const chart = useRef<EChartsType | null>(null);
   const [showTable, setShowTable] = useState(false);
-  const dark = useDarkTheme();
   const hasData = series.some((item) => item.points.length > 0);
 
   useEffect(() => {
@@ -62,12 +76,13 @@ export function TimeChart({ title, value, unit, series, max, height = 180, marke
     if (!chart.current || !element.current) return;
     const style = getComputedStyle(element.current);
     const token = (name: string) => style.getPropertyValue(name).trim();
-    const [ink, grid, surface] = [token('--text-secondary'), token('--grid'), token('--surface')];
-    const font = { color: ink, fontFamily: style.fontFamily, fontSize: 11 };
+    const [quiet, grid, border, surface] = [token('--text-secondary'), token('--grid'), token('--border'), token('--surface')];
+    const area = { color: hatch(quiet), opacity: 0.45 };
+    const font = { color: quiet, fontFamily: style.fontFamily, fontSize: 12 };
     chart.current.setOption(
       {
         animation: false,
-        grid: { left: unit === '%' ? 44 : 62, right: 14, top: 14, bottom: 24 },
+        grid: { left: unit === '%' ? 52 : 66, right: 26, top: 14, bottom: 24 },
         xAxis: {
           type: 'time', ...(from === undefined ? {} : { min: from }), ...(to === undefined ? {} : { max: to }), axisLine: { lineStyle: { color: grid } }, axisTick: { show: false }, splitLine: { show: false },
           splitNumber: from === undefined ? 6 : 4,
@@ -79,18 +94,21 @@ export function TimeChart({ title, value, unit, series, max, height = 180, marke
           axisLabel: { ...font, formatter: (value: number) => `${value.toLocaleString()}${unit}` }, splitLine: { lineStyle: { color: grid } },
         },
         tooltip: {
-          trigger: 'axis', backgroundColor: surface, borderColor: grid, padding: [8, 10],
-          axisPointer: { type: 'line', lineStyle: { color: ink, width: 1, type: 'solid' } },
+          trigger: 'axis', backgroundColor: surface, borderColor: border, borderRadius: 14, padding: [10, 14],
+          axisPointer: { type: 'line', lineStyle: { color: quiet, width: 1, type: 'solid' } },
           formatter: (items: { value: [number, number]; seriesIndex: number }[]) => tooltip(items, series, unit, digits),
         },
         series: series.map((item, index) => ({
           type: 'line', name: item.name, data: item.points, showSymbol: false, symbolSize: 8, connectNulls: false,
-          lineStyle: { width: 2, color: token(item.color), cap: 'round', join: 'round' },
+          lineStyle: { width: 2.5, color: token(item.color), cap: 'round', join: 'round' },
+          ...(item.filled || series.length === 1 ? { areaStyle: area } : {}),
           itemStyle: { color: token(item.color), borderColor: surface, borderWidth: 2 },
+          // A dot on the newest value.
+          markPoint: { silent: true, symbol: 'circle', symbolSize: 14, label: { show: false }, itemStyle: { color: token(item.color), borderColor: surface, borderWidth: 3 }, data: item.points.slice(-1).map((point) => ({ coord: point })) },
           ...(index === 0 && markers.length > 0
             ? {
                 markLine: {
-                  silent: true, symbol: 'none', lineStyle: { color: ink, width: 1, type: 'solid', opacity: 0.6 },
+                  silent: true, symbol: 'none', lineStyle: { color: quiet, width: 1, type: 'solid', opacity: 0.6 },
                   label: { ...font, formatter: ({ name }: { name: string }) => name, position: 'end', distance: 2, rotate: 0 },
                   data: markers.map((marker) => ({ name: marker.label, xAxis: marker.at })),
                 },
@@ -100,10 +118,10 @@ export function TimeChart({ title, value, unit, series, max, height = 180, marke
       },
       { replaceMerge: ['series'] },
     );
-  }, [series, markers, max, unit, digits, from, to, dark, showTable]);
+  }, [series, markers, max, unit, digits, from, to, showTable]);
 
   return (
-    <section className="card chart-card" aria-label={title}>
+    <section className={ink ? 'card card-ink chart-card' : 'card chart-card'} aria-label={title}>
       <header className="card-header">
         <h3>{title}</h3>
         {value !== undefined && <span className="chart-value numeric">{value}</span>}

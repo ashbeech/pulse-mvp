@@ -35,8 +35,10 @@ function useFreshness(): [number, number][] {
   return points;
 }
 
-export function LabCharts({ points, runs }: { points: LabPoint[]; runs: LabRun[] }) {
-  const freshness = useFreshness();
+/** `simulatedDelay` replaces the measured delay in the public demo, because the live data there never slows down. */
+export function LabCharts({ points, runs, simulatedDelay }: { points: LabPoint[]; runs: LabRun[]; simulatedDelay: [number, number][] | undefined }) {
+  const measured = useFreshness();
+  const freshness = simulatedDelay ?? measured;
   const latest = points.at(-1);
   const to = latest?.at ?? Date.now();
   // Grows from one minute to three, so a newly started Lab does not show mostly empty charts.
@@ -73,7 +75,7 @@ export function LabCharts({ points, runs }: { points: LabPoint[]; runs: LabRun[]
   return (
     <div className="lab-charts">
       <TimeChart {...shared} title="Waiting events" value={`${show(latest?.outboxDepth)} in outbox${oldest > 1_000 ? `, oldest ${show(oldest / 1_000, 's')}` : ''}`} unit="" series={charts.waiting} />
-      <TimeChart {...shared} title="Data delay in this browser" value={show(freshness.at(-1)?.[1], 's', 1)} unit="s" digits={1} series={freshnessSeries} />
+      <TimeChart {...shared} title={simulatedDelay ? 'Data delay' : 'Data delay in this browser'} value={show(freshness.at(-1)?.[1], 's', 1)} unit="s" digits={1} series={freshnessSeries} />
       <TimeChart {...shared} title="Live connections" value={show(latest && total(latest.connections))} unit="" series={charts.connections} />
       <TimeChart {...shared} title="Requests per second" value={show(latest?.readsPerSecond, ' reads')} unit="" series={charts.requests} />
       <TimeChart {...shared} title="Read latency" value={`p95 ${show(latest?.p95, ' ms')}`} unit=" ms" series={charts.latency} />

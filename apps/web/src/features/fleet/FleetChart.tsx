@@ -32,9 +32,10 @@ export function FleetChart() {
     const end = complete.length > 0 ? Date.parse(complete.at(-1)!.at) + (history.data?.bucketSeconds ?? 0) * 1_000 : 0;
     const recent = tail.filter((point) => point.at > end);
     return [
-      { name: 'CPU', color: '--series-1', points: [...complete.map((p): [number, number] => [Date.parse(p.at), p.cpuAvg]), ...recent.map((p): [number, number] => [p.at, p.cpu])] },
+      { name: 'CPU', color: '--series-1', filled: true, points: [...complete.map((p): [number, number] => [Date.parse(p.at), p.cpuAvg]), ...recent.map((p): [number, number] => [p.at, p.cpu])] },
       { name: 'Memory', color: '--series-2', points: [...complete.map((p): [number, number] => [Date.parse(p.at), p.memoryAvg]), ...recent.map((p): [number, number] => [p.at, p.memory])] },
     ];
   }, [history.data, tail]);
-  return <TimeChart title="Fleet average, last 15 minutes" unit="%" max={100} height={150} series={series} loading={history.isPending} />;
+  const cpu = series[0]?.points.at(-1)?.[1];
+  return <TimeChart ink title="Fleet average, last 15 minutes" value={cpu === undefined ? undefined : `CPU ${cpu.toFixed(0)}%`} unit="%" max={100} height={184} series={series} loading={history.isPending} />;
 }

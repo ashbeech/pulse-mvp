@@ -2,6 +2,7 @@
 // the page shows what the server reports, so it never claims a result it did not measure.
 import type { LabRun, LabState, StartScenario } from '@pulse/contracts';
 import { useLabState, useRestoreLab, useStartScenario, useStartService } from '../../api/queries.ts';
+import { PUBLIC_DEMO } from '../../public-demo.ts';
 import { formatClock, formatDuration, useNow } from '../../ui/format.ts';
 import { linkTo } from '../../ui/router.ts';
 import { LabCharts } from './LabCharts.tsx';
@@ -16,12 +17,13 @@ export function LabPage() {
   const now = useNow();
   if (!lab.data) return <main className="page"><p className="empty">{lab.isError ? `The Lab is not available. ${lab.error.message}.` : 'Loading…'}</p></main>;
 
-  const { containers, runs, restoreAt, points } = lab.data;
+  const { containers, runs, restoreAt, points, simulatedDelay } = lab.data;
   const running = runs.find((run) => run.status === 'running');
   const error = start.error ?? startService.error ?? restore.error;
   const busy = Boolean(running) || start.isPending || startService.isPending || restore.isPending;
   return (
     <main className="page lab-page">
+      {PUBLIC_DEMO && <SimulationNotice />}
       <div className="page-title">
         <h1>Engineering Lab</h1>
         <Containers containers={containers} />
@@ -45,11 +47,21 @@ export function LabPage() {
         </div>
         <div className="lab-main">
           <Runs runs={runs} now={now} />
-          <LabCharts points={points} runs={runs} />
+          <LabCharts points={points} runs={runs} simulatedDelay={simulatedDelay} />
           <RenderPressure />
         </div>
       </div>
     </main>
+  );
+}
+
+/** Stays in view while scrolling, so no chart can be read, or captured, without its label. */
+function SimulationNotice() {
+  return (
+    <p className="simulation-notice" role="note">
+      <strong>Demo simulated data</strong>
+      <span>For illustration only. Nothing on this server is stopped or put under load. See the local demo for actual conditions.</span>
+    </p>
   );
 }
 
@@ -103,8 +115,8 @@ function Runs({ runs, now }: { runs: LabRun[]; now: number }) {
   return (
     <>
       <section className="card" aria-label="Runs">
-        <h2 className="scenario-group">Results</h2>
-        {runs.length === 0 && <p className="empty">Choose a scenario. Open the fleet page in a second window to watch its effect.</p>}
+        <h2 className="scenario-group">{PUBLIC_DEMO ? 'Simulated results' : 'Results'}</h2>
+        {runs.length === 0 && <p className="empty">{PUBLIC_DEMO ? 'Choose a scenario to see how the system would respond.' : 'Choose a scenario. Open the fleet page in a second window to watch its effect.'}</p>}
         <ol className="runs">
           {runs.slice(0, 5).map((run) => (
             <li key={run.id}>
@@ -121,7 +133,7 @@ function Runs({ runs, now }: { runs: LabRun[]; now: number }) {
       </section>
       {loads.length > 0 && (
         <section className="card table-scroll" aria-label="Stampede comparison">
-          <h2 className="scenario-group">Stampede comparison</h2>
+          <h2 className="scenario-group">{PUBLIC_DEMO ? 'Simulated stampede comparison' : 'Stampede comparison'}</h2>
           <table className="plain-table">
             <thead>
               <tr><th>Protection</th><th className="number">Requests</th><th className="number">Per second</th><th className="number">Database queries</th><th className="number">p50</th><th className="number">p95</th><th className="number">p99</th><th className="number">Failed</th></tr>

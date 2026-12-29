@@ -2,6 +2,7 @@
 // only when that number changes. Updates to the other 699 machines do not touch it.
 import { memo } from 'react';
 import { useLiveStore } from '../../live/live-store.ts';
+import { TickBar } from '../../ui/Figures.tsx';
 
 export const CpuCell = memo(function CpuCell({ machineId }: { machineId: string }) {
   const cpu = useLiveStore((state) => state.machines[machineId]?.latest?.cpuPercent);
@@ -18,7 +19,7 @@ function PercentMeter({ value }: { value: number | undefined }) {
   return (
     <span className="meter">
       <span className="numeric">{value.toFixed(1)}%</span>
-      <span className="meter-track" aria-hidden="true"><span className="meter-fill" style={{ transform: `scaleX(${value / 100})` }} /></span>
+      <TickBar percent={value} />
     </span>
   );
 }

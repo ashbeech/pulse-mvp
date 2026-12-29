@@ -40,7 +40,7 @@ export function MachinePage({ machineId }: { machineId: string }) {
   const series = useMemo(
     () => ({
       cpu: [
-        { name: 'Average', color: '--series-1', points: charts((p) => p.cpuAvg, (s) => s.cpuPercent) },
+        { name: 'Average', color: '--series-1', filled: true, points: charts((p) => p.cpuAvg, (s) => s.cpuPercent) },
         { name: 'Peak', color: '--series-2', points: charts((p) => p.cpuMax, (s) => s.cpuPercent) },
       ],
       memory: [{ name: 'Memory', color: '--series-1', points: charts((p) => p.memoryAvg, (s) => s.memoryPercent) }],
@@ -56,6 +56,8 @@ export function MachinePage({ machineId }: { machineId: string }) {
     ['Uptime', latest ? formatDuration(latest.uptimeSeconds * 1_000) : 'Unknown'],
     ['Disk', latest ? `${latest.diskPercent.toFixed(0)}% used` : 'Unknown'], ['Packet loss', latest ? `${latest.packetLossPercent.toFixed(1)}%` : 'Unknown'],
   ];
+  // An offline machine has no current reading, so its charts show history only.
+  const current = view.status === 'online' ? latest : null;
   return (
     <main className="page">
       <a className="back-link" {...linkTo('/')}>← Fleet</a>
@@ -64,11 +66,11 @@ export function MachinePage({ machineId }: { machineId: string }) {
         <HealthBadge health={view.health} />
         <span className="push-right"><Segmented label="Time range" value={range} options={RANGE_OPTIONS} onChange={setRange} /></span>
       </div>
-      <dl className="facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-      <TimeChart title="CPU" unit="%" max={100} series={series.cpu} loading={history.isPending} />
+      <dl className="facts fact-tiles">{facts.map(([label, value]) => <div key={label} className="card"><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+      <TimeChart ink title="CPU" value={current ? `${current.cpuPercent.toFixed(0)}%` : undefined} unit="%" max={100} series={series.cpu} loading={history.isPending} />
       <div className="two-columns">
-        <TimeChart title="Memory" unit="%" max={100} series={series.memory} loading={history.isPending} />
-        <TimeChart title="Network latency" unit=" ms" digits={0} series={series.latency} loading={history.isPending} />
+        <TimeChart title="Memory" value={current ? `${current.memoryPercent.toFixed(0)}%` : undefined} unit="%" max={100} series={series.memory} loading={history.isPending} />
+        <TimeChart title="Network latency" value={current ? `${current.networkLatencyMs.toFixed(0)} ms` : undefined} unit=" ms" digits={0} series={series.latency} loading={history.isPending} />
       </div>
       <h2>Alerts</h2>
       <AlertTable status="all" machineId={machineId} />

@@ -11,8 +11,10 @@ export function FleetPage() {
   return (
     <main className="page fleet-page">
       <h1 className="visually-hidden">Fleet overview</h1>
-      <FleetSummary selected={health} onSelect={setHealth} />
-      <FleetChart />
+      <div className="fleet-top">
+        <FleetSummary selected={health} onSelect={setHealth} />
+        <FleetChart />
+      </div>
       <FleetTable health={health} />
     </main>
   );

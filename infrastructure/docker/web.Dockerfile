@@ -11,7 +11,9 @@ COPY packages/contracts packages/contracts
 COPY apps/web apps/web
 # Uses the image's own Node 26, because `pnpm run` expects the copy it manages on a developer machine.
 WORKDIR /app/apps/web
-RUN node node_modules/vite/bin/vite.js build
+# "true" swaps the Lab for a labelled simulation. Only the cloud file sets it.
+ARG PUBLIC_DEMO=false
+RUN VITE_PUBLIC_DEMO=$PUBLIC_DEMO node node_modules/vite/bin/vite.js build
 
 FROM nginx:1.30-alpine
 COPY infrastructure/nginx/nginx.conf /etc/nginx/nginx.conf

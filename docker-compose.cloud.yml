@@ -1,6 +1,6 @@
 # Concept: the same images, with the dangerous parts removed. Use it on one Linux server with a public domain:
 #   docker compose -f docker-compose.yml -f docker-compose.cloud.yml up --build -d --wait
-# The Lab and the Docker proxy are never started here, and only ports 80 and 443 are public.
+# The Lab and the Docker proxy are never started here, the Lab page is a labelled simulation, and only ports 80 and 443 are public.
 services:
   caddy:
     image: caddy:2-alpine
@@ -16,6 +16,10 @@ services:
     mem_limit: 128m
 
   nginx:
+    build:
+      args:
+        # The Lab page shows a labelled simulation, because the real Lab does not run here.
+        PUBLIC_DEMO: "true"
     ports: !reset []
   postgres:
     ports: !reset []

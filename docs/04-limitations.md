@@ -43,3 +43,4 @@ What this demo does not do, and what production would need.
 ## Not done
 
 - The [cloud version](05-cloud-deploy.md) runs on one server and has not been load tested.
+- The Lab page in the cloud version is a simulation. Its shapes follow a recorded local run, but its numbers are not measurements. Only the local Lab breaks real services.
