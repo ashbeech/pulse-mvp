@@ -137,6 +137,8 @@ describe('reads', () => {
     expect(after).toBeGreaterThan(0);
     expect(full).toBeGreaterThanOrEqual(after);
     expect(full).toBeLessThanOrEqual(before);
+    // Acme has about 700 machines and both organisations have 1,000, so a full bucket this size would include Globex.
+    expect(Math.max(...fleet.points.map((point) => point.samples))).toBeLessThan(1_000);
   });
 
   it('pages through alerts without repeating any', async () => {
