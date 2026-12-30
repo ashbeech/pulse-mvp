@@ -43,6 +43,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: cp .env.example .env
       - run: docker compose up --build -d --wait
-      - run: pnpm test:e2e
+      # The github reporter shows each failure on the run page, without opening the log.
+      - run: pnpm test:e2e --reporter=list,github
       - if: failure()
         run: docker compose logs --tail 200
