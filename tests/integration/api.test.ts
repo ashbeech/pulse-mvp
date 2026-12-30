@@ -4,8 +4,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   AlertPageSchema, CurrentUserSchema, EnrolResponseSchema, FleetHistorySchema, FleetSnapshotSchema, MachineHistorySchema, MachineStateSchema,
 } from '@pulse/contracts';
-import { alerts } from '@pulse/database';
-import { stableUuid } from '@pulse/platform';
+import { and, eq, sql } from 'drizzle-orm';
+import { alerts, telemetrySamples } from '@pulse/database';
+import { demoMachines, stableUuid } from '@pulse/platform';
 import { startTestApp, type TestApp } from './test-app.ts';
 import { TEST_SEED } from './test-database.ts';
 import { acme, freshMachine, globex, globexMachine, sampleFor } from './helpers.ts';
@@ -122,11 +123,20 @@ describe('reads', () => {
 
   it('returns machine and fleet history in buckets', async () => {
     const machine = MachineHistorySchema.parse(await (await app.get(`/api/machines/${acmeMachine}/history?range=2h`, acmeCookie)).json());
+    // Seeded samples leave the 15-minute window as the run goes on. Counting them on both sides of the request gives the
+    // exact answer at any speed.
+    const seededInWindow = () => app.database.db.$count(telemetrySamples, and(
+      eq(telemetrySamples.machineId, demoMachines(acme)[0]!.id), sql`${telemetrySamples.measuredAt} > now() - interval '15 minutes'`));
+    const before = await seededInWindow();
     const fleet = FleetHistorySchema.parse(await (await app.get('/api/fleet/history?range=15m', acmeCookie)).json());
+    const after = await seededInWindow();
     expect(machine.points.length).toBeGreaterThan(110);
     expect(machine.points.every((point) => point.cpuMax >= point.cpuAvg)).toBe(true);
     // Some buckets hold only the machine enrolled above, because the seeded samples are 30 seconds apart.
-    expect(fleet.points.filter((point) => point.samples >= 700).length).toBeGreaterThan(25);
+    const full = fleet.points.filter((point) => point.samples >= 700).length;
+    expect(after).toBeGreaterThan(0);
+    expect(full).toBeGreaterThanOrEqual(after);
+    expect(full).toBeLessThanOrEqual(before);
   });
 
   it('pages through alerts without repeating any', async () => {

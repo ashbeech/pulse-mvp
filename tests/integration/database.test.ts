@@ -1,6 +1,6 @@
 // Concept: prove the constraints in Postgres itself, not in application code.
 // Every write runs in a transaction that is rolled back, so the tests do not affect each other.
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, inject, it } from 'vitest';
 import { and, eq, gte, sql } from 'drizzle-orm';
 import {
   alerts, dropExpiredPartitions, ensurePartitions, listPartitions, machineLatest, machines, partitionName, partitionStart, rollUpSamples, runMigrations,
@@ -64,16 +64,17 @@ describe('migrate and seed', () => {
   });
 
   it('backfills history inside the two-hour window, with every value in range', async () => {
+    // The oldest age is measured from when the seed ran, so a slow machine cannot change it.
     const result = await db.execute<{ rows: number; oldest: number; newest: number; low: number; high: number }>(sql`
       select count(*)::int as rows,
-        extract(epoch from now() - min(measured_at))::float8 as oldest,
+        extract(epoch from ${inject('seedStartedAt')}::timestamptz - min(measured_at))::float8 as oldest,
         extract(epoch from now() - max(measured_at))::float8 as newest,
         least(min(cpu_percent), min(memory_percent), min(disk_percent))::float8 as low,
         greatest(max(cpu_percent), max(memory_percent), max(disk_percent))::float8 as high
       from telemetry_samples`);
     const stats = result.rows[0]!;
     expect(stats.rows).toBe(239_000);
-    expect(stats.oldest).toBeLessThan(7_300);
+    expect(stats.oldest).toBeLessThan(7_200);
     expect(stats.newest).toBeGreaterThan(0);
     expect(stats.low).toBeGreaterThanOrEqual(0);
     // Below the alert thresholds, so the seed never triggers an alert.

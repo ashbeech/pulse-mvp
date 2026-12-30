@@ -1,0 +1,48 @@
+# Concept: the checks a developer runs, on a clean machine, for every change. The three jobs do not depend on each other.
+# The deploy workflow calls this file too, so nothing reaches the server without passing the same checks.
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_call:
+
+permissions: { contents: read }
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with: { cache: true }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with: { cache: true }
+      - run: pnpm install --frozen-lockfile
+      - run: cp .env.example .env
+      - run: docker compose up -d --wait postgres redis
+      - run: pnpm test:integration
+
+  # Uses the Chrome that GitHub's Ubuntu image already has.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with: { cache: true }
+      - run: pnpm install --frozen-lockfile
+      - run: cp .env.example .env
+      - run: docker compose up --build -d --wait
+      - run: pnpm test:e2e
+      - if: failure()
+        run: docker compose logs --tail 200

@@ -33,6 +33,26 @@ docker compose -f docker-compose.yml -f docker-compose.cloud.yml up --build -d -
 curl -I https://pulse.example.com
 ```
 
+## Deploy an update from GitHub
+
+[`deploy.yml`](../.github/workflows/deploy.yml) runs only when someone starts it. It runs every check in [`ci.yml`](../.github/workflows/ci.yml) on `main`. If they pass, it copies the code to the server, rebuilds, and checks that the public address answers. It never touches the server's `.env`. It deletes any other file in the server's project folder that is not in the repository.
+
+It needs three values in the repository settings, under **Secrets and variables**, then **Actions**:
+
+| Kind | Name | Value |
+| --- | --- | --- |
+| Secret | `DEPLOY_SSH_KEY` | The private half of a key used only for deploys |
+| Variable | `DEPLOY_USER_HOST` | The login and address, for example `ubuntu@203.0.113.7` |
+| Variable | `DEPLOY_KNOWN_HOSTS` | The server's line from `ssh-keyscan -t ed25519`, checked against the server itself |
+
+To deploy, open **Actions**, choose **Deploy**, then **Run workflow** on `main`. Services restart, so open dashboards reconnect.
+
+- The deploy key can control the whole server. Anyone who can change workflows in the repository can use it.
+- To undo a deploy, revert the commit and deploy again. Database migrations are not undone.
+- After a change to the `Caddyfile`, also run `docker compose -f docker-compose.yml -f docker-compose.cloud.yml restart caddy` on the server.
+
+## Remove it
+
 To remove everything, including the data:
 
 ```bash

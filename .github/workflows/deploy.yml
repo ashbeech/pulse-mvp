@@ -1,0 +1,42 @@
+# Concept: a person decides when to deploy, and the tests decide whether it may go ahead.
+# Start it from the Actions tab. The server builds its own images, so there is no registry to run.
+name: Deploy
+on:
+  workflow_dispatch:
+
+permissions: { contents: read }
+# One at a time. A deploy that has started is never cancelled halfway.
+concurrency: { group: deploy, cancel-in-progress: false }
+
+jobs:
+  test:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SERVER: ${{ vars.DEPLOY_USER_HOST }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          # Pinned, so a different machine at the same address is refused.
+          KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          : "${SERVER:?}" "${SSH_KEY:?}" "${KNOWN_HOSTS:?}"
+          install -d -m 700 ~/.ssh
+          (umask 077 && printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519)
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Copy the code
+        # The server's .env holds the only copy of its secrets. An excluded file is neither replaced nor deleted.
+        run: rsync -az --delete --exclude=/.env --exclude=/.git ./ "$SERVER:pulse-mvp/"
+      - name: Build and restart
+        run: ssh "$SERVER" 'cd pulse-mvp && docker compose -f docker-compose.yml -f docker-compose.cloud.yml up --build -d --wait'
+      - name: Check the public address
+        run: |
+          domain=$(ssh "$SERVER" "sed -n 's/^PULSE_DOMAIN=//p' pulse-mvp/.env")
+          curl --fail --silent --show-error --output /dev/null --retry 10 --retry-delay 3 --retry-all-errors "https://${domain:?}"

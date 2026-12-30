@@ -31,6 +31,8 @@ pnpm test:load steady
 
 pnpm downloads Node 26 for this project on install. Your global Node does not change. Integration tests need Postgres and Redis running, and use their own `pulse_test` databases. The browser tests need the whole stack and Google Chrome. The load tests run k6 in Docker. Use `spike` instead of `steady` for the spike test.
 
+GitHub Actions runs everything except the load tests on every pull request and every push to `main`. See [`ci.yml`](.github/workflows/ci.yml).
+
 ## Demo accounts
 
 | Email | Organisation | Role |
